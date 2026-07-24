@@ -113,7 +113,9 @@ set(SRC_IDE
     .clang-format
     .clang-tidy
     .gitignore
+    .github/docker/lodec-ci.Dockerfile
     .github/workflows/README.md
+    .github/workflows/build_ci_image.yml
     .github/workflows/build_cmake.yml
     AGENTS.md
     CHANGELOG.md

@@ -6,15 +6,19 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   build:
-    name: ${{ matrix.os }} / ${{ matrix.build_type }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04]
-        build_type: [Debug, Release]
+    name: Ubuntu 26.04 / Debug + Release
+    runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/dmytro-k/lodec-ci:ubuntu-26.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - name: Checkout
@@ -22,22 +26,32 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes doxygen libsndfile1-dev pkg-config
-
-      - name: Configure
+      - name: Configure Debug
         run: >
-          cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          cmake -S . -B build/Debug
+          -DCMAKE_BUILD_TYPE=Debug
           -DLODEC_BUILD_DOCS=ON
 
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Run
+      - name: Configure Release
         run: >
-          ./build/lodec
+          cmake -S . -B build/Release
+          -DCMAKE_BUILD_TYPE=Release
+          -DLODEC_BUILD_DOCS=ON
+
+      - name: Build Debug
+        run: cmake --build build/Debug --parallel
+
+      - name: Build Release
+        run: cmake --build build/Release --parallel
+
+      - name: Run Debug
+        run: >
+          ./build/Debug/lodec
           samples/gs-16b-1c-48000hz-01s.wav
-          "$RUNNER_TEMP/lodec-output.wav"
+          "$RUNNER_TEMP/lodec-output-debug.wav"
+
+      - name: Run Release
+        run: >
+          ./build/Release/lodec
+          samples/gs-16b-1c-48000hz-01s.wav
+          "$RUNNER_TEMP/lodec-output-release.wav"
