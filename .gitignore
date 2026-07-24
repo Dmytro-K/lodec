@@ -127,4 +127,5 @@ CMakeLists.txt.user*
 /docusaurus/.docusaurus/
 /docusaurus/build/
 /docusaurus/node_modules/
+pnpm-lock.yaml
 /.qtcreator/

@@ -1,0 +1,66 @@
+---
+id: overview
+title: Overview
+description: What lodec implements today and where the experiment is headed.
+---
+
+# lodec overview
+
+`lodec` is an early prototype of a **low-complexity, logarithm-based audio
+codec**, written in C23. The code currently converts signed 16-bit PCM samples
+to a runtime-selected packed logarithmic number system (LNS) format and back
+again.
+
+:::caution Prototype scope
+
+lodec does not yet define a complete audio bitstream, frame format, production
+encoder, or production decoder. The current packed buffer has no header,
+version, sample rate, channel count, or format identifier.
+
+:::
+
+## What is implemented
+
+- LNS16 and LNS8 sample representations
+- per-format lookup-table generation during `lodec_init(format)`
+- per-sample PCM-to-LNS and LNS-to-PCM conversion
+- canonical little-endian serialization of packed samples
+- a command-line round trip from an input audio file to an output audio file,
+  using libsndfile for I/O
+- independent CMake options for including LNS8 and LNS16, with both enabled by
+  default
+- runtime format selection through `--format 8|16`
+
+## Current data flow
+
+```text
+audio file
+    │  libsndfile reads interleaved signed PCM16
+    ▼
+work_t[]  ── lodec_enc(format, ...) ──▶  packed LNS bytes
+    ▲                                      │
+    └────── lodec_dec(format, ...) ─────────┘
+    │  libsndfile writes the reconstructed PCM
+    ▼
+output audio file
+```
+
+The command-line program keeps the packed bytes only in memory. It immediately
+decodes them with the same selected format and writes the reconstructed samples
+to the output file. The packed buffer does not carry a format identifier.
+
+## Design direction
+
+The experiment prioritizes a compact steady-state conversion path. Logarithm
+and exponent tables are generated once during initialization; encoding and
+decoding then rely on integer operations and lookup-table reads.
+
+That foundation is intentionally smaller than a full codec. Framing, metadata,
+rate control, entropy coding, error resilience, reference vectors, and a stable
+bitstream contract remain future design work.
+
+## Continue reading
+
+- [Build and run the prototype](getting-started.md)
+- [Understand the packed LNS formats](concepts/packed-lns.md)
+- [Use the C API](reference/c-api.md)

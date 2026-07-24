@@ -1,0 +1,109 @@
+---
+title: Getting started
+description: Build lodec, run an audio round trip, and select an LNS format.
+---
+
+# Getting started
+
+## Prerequisites
+
+To build the C executable you need:
+
+- a C23-capable C compiler
+- CMake 4.2.3 or newer
+- libsndfile development files
+- pkg-config when CMake cannot find a `SndFile::sndfile` package target
+
+The exact package names depend on your operating system.
+
+## Build lodec
+
+From the repository root, configure and build the default Debug configuration:
+
+```bash
+cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/Debug --parallel
+```
+
+The default build contains both LNS8 and LNS16.
+
+## Run a round trip
+
+Pass an input audio file and an output path:
+
+```bash
+./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
+```
+
+For example, using a tracked sample:
+
+```bash
+./build/Debug/lodec \
+  --format 16 \
+  samples/gs-16b-1c-48000hz-01s.wav \
+  build/Debug/roundtrip.wav
+```
+
+libsndfile converts input samples to signed 16-bit PCM. lodec packs every
+sample, unpacks it immediately, and asks libsndfile to write the reconstructed
+audio using the input stream metadata.
+
+## Select a packed format
+
+Select the packed width for each invocation:
+
+```bash
+./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
+```
+
+Both implementations are included by default. An unused implementation can be
+removed at configure time:
+
+```bash
+cmake -S . -B build/lns16-only \
+  -DLODEC_ENABLE_LNS8=OFF \
+  -DLODEC_ENABLE_LNS16=ON
+```
+
+The two options are independent:
+
+| Build | `LODEC_ENABLE_LNS8` | `LODEC_ENABLE_LNS16` |
+| --- | --- | --- |
+| Default, both formats | `ON` | `ON` |
+| LNS8 only | `ON` | `OFF` |
+| LNS16 only | `OFF` | `ON` |
+
+At least one format must remain enabled. The CLI still requires `--format`
+in a single-format build and reports an error if that format was not included.
+
+Use a separate build directory when changing the enabled format set:
+
+```bash
+cmake -S . -B build/lns8-only \
+  -DLODEC_ENABLE_LNS8=ON \
+  -DLODEC_ENABLE_LNS16=OFF
+cmake --build build/lns8-only --parallel
+./build/lns8-only/lodec --format 8 INPUT.wav OUTPUT.wav
+```
+
+## Build the documentation
+
+The documentation requires Node.js 20 or newer and pnpm:
+
+```bash
+cd docusaurus
+pnpm install
+pnpm start
+```
+
+The development server listens on `http://localhost:51275`. To verify
+the static production output:
+
+```bash
+pnpm build
+pnpm serve
+```
+
+The generated static site is written to `docusaurus/build/` relative to the
+repository root.

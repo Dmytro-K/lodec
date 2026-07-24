@@ -1,0 +1,98 @@
+---
+title: Packed LNS formats
+description: The current LNS8 and LNS16 sample layouts and base configuration.
+---
+
+# Packed LNS formats
+
+lodec represents each non-zero sample as a sign and a quantized logarithmic
+exponent. Both formats are included by default and selected for each conversion
+at runtime.
+
+| Format | CLI selector | CMake option | Bytes/sample | Sign | Stored exponent | Effective base |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | 2 | 1 bit | 15 bits | `(1 + 2^-12)^(13/10)` |
+| LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | 1 | 1 bit | 7 bits | `1 + 2^-3 = 9/8` |
+
+## Zero and sign
+
+The most significant bit stores the sign. A stored exponent of zero represents
+linear zero. This means both the all-zero value and the otherwise reserved
+sign-only value decode to zero.
+
+For non-zero samples, the stored exponent is the unbiased exponent plus one:
+
+```text
+stored_exponent = quantized_logarithmic_exponent + 1
+```
+
+This offset leaves exponent zero available for silence.
+
+## Encoding
+
+For a non-zero signed PCM16 sample, the selected converter:
+
+1. separates the sign from the magnitude;
+2. finds the magnitude's most significant set bit;
+3. normalizes the remaining mantissa;
+4. reads logarithmic contributions from generated lookup tables;
+5. rounds and clamps the exponent;
+6. combines the exponent with the sign bit.
+
+The logarithm tables use more fractional precision for LNS16 than for LNS8.
+Both table sets are present in a default build. Disabling a format's CMake
+option removes its implementation and table storage.
+
+## Decoding
+
+Each possible unbiased exponent has a direct lookup-table entry containing its
+rounded linear magnitude. The decoder reads that value, applies the sign, and
+the public `lodec_dec(format, ...)` path saturates the result to signed PCM16.
+
+Tables for the selected format are generated with the platform math library
+during `lodec_init(format)`. Initializing one format does not initialize the
+other. Consequently, the project does not yet promise bit-exact results across
+platforms.
+
+## Byte order and missing metadata
+
+Packed values are serialized in canonical little-endian order. The byte buffer
+itself does **not** identify its format:
+
+- no magic number or version;
+- no LNS width or base parameters;
+- no sample rate or channel count;
+- no framing or end-of-stream marker.
+
+An encoder and decoder must therefore select the same runtime format, initialize
+that format, and use matching base configuration. Treat the current
+representation as an experimental in-memory sample format, not a stable audio
+file format.
+
+## LNS16 range
+
+The dyadic anchor `1 + 2^-12` alone cannot cover the complete PCM16 magnitude
+range with 15 exponent bits. lodec applies the rational power `13/10`:
+
+```text
+b16 = (1 + 2^-12)^(13/10)
+b16^32766 ≈ 32797.12
+```
+
+The slight overshoot covers a magnitude of 32768. The rational power is folded
+into table generation, so it does not add arithmetic to each sample conversion.
+
+The defaults live in `src/lodec_config.h`:
+
+```c
+#define LODEC_ENABLE_LNS8 1
+#define LODEC_ENABLE_LNS16 1
+#define LNS16_BASE_SHIFT 12u
+#define LNS16_BASE_POWER_NUMERATOR 13u
+#define LNS16_BASE_POWER_DENOMINATOR 10u
+#define LNS8_BASE_SHIFT 3u
+```
+
+The CMake options set `LODEC_ENABLE_LNS8` and `LODEC_ENABLE_LNS16` for normal
+project builds. The remaining macros define each format's layout and numerical
+base independently; changing the LNS16 base does not change LNS8.
