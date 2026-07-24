@@ -10,6 +10,8 @@ project(lodec
 
 include(GNUInstallDirs)
 
+option(LODEC_BUILD_DOCS "Enable the Doxygen documentation target" OFF)
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -120,3 +122,24 @@ set(SRC_TESTS
 )
 
 add_custom_target(tests SOURCES ${SRC_TESTS})
+
+if(LODEC_BUILD_DOCS)
+    find_package(Doxygen REQUIRED)
+
+    set(DOXYGEN_EXTRACT_ALL YES)
+    set(DOXYGEN_EXTRACT_STATIC YES)
+    set(DOXYGEN_GENERATE_LATEX NO)
+    set(DOXYGEN_OPTIMIZE_OUTPUT_FOR_C YES)
+    set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/docs")
+    set(DOXYGEN_PROJECT_NAME "${PROJECT_NAME}")
+    set(DOXYGEN_RECURSIVE YES)
+    set(DOXYGEN_WARN_AS_ERROR YES)
+    set(DOXYGEN_WARN_IF_DOC_ERROR YES)
+    set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
+
+    doxygen_add_docs(docs ALL
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/lib/getopt-plus"
+        COMMENT "Generate API documentation with Doxygen"
+    )
+endif()
