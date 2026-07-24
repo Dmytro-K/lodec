@@ -96,8 +96,16 @@ set(HDRS
 add_executable(${PROJECT_NAME} ${SRCS} ${HDRS}
     src/util.h)
 
-find_package(SndFile REQUIRED)
-target_link_libraries(${PROJECT_NAME} PUBLIC SndFile::sndfile)
+find_package(SndFile CONFIG QUIET)
+if(TARGET SndFile::sndfile)
+    set(SNDFILE_TARGET SndFile::sndfile)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile)
+    set(SNDFILE_TARGET PkgConfig::SNDFILE)
+endif()
+
+target_link_libraries(${PROJECT_NAME} PUBLIC ${SNDFILE_TARGET})
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
