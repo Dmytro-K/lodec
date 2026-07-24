@@ -71,11 +71,28 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
-set(SRCS
-    src/main.c
+include_directories(
+    lib/getopt-plus/getopt-plus
 )
 
-add_executable(${PROJECT_NAME} ${SRCS})
+set(SRCS
+    src/io.c
+    src/lodec.c
+    src/main.c
+    
+    lib/getopt-plus/getopt-plus/getopt-plus.c
+)
+
+set(HDRS
+    src/base.h
+    src/io.h
+    src/lodec.h
+    
+    lib/getopt-plus/getopt-plus/getopt-plus.h
+)
+
+add_executable(${PROJECT_NAME} ${SRCS} ${HDRS}
+    src/util.h)
 
 find_package(SndFile REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC SndFile::sndfile)
