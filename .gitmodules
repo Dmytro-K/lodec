@@ -1,0 +1,3 @@
+[submodule "getopt-plus"]
+	path = lib/getopt-plus
+	url = git@github.com:Dmytro-K/getopt-plus.git
