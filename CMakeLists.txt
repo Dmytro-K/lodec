@@ -1,0 +1,105 @@
+cmake_minimum_required(VERSION 4.2.3)
+
+macro (dbg VARIABLE)
+    message("${VARIABLE}: ${${VARIABLE}}")
+endmacro (dbg VARIABLE)
+
+project(lodec
+    VERSION 0.0.1
+    LANGUAGES C)
+
+include(GNUInstallDirs)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+
+if (WIN32)
+    set(ENV{HOME} "$ENV{USERPROFILE}")
+endif (WIN32)
+
+if (WIN32)
+    set(ADDITIONAL_FLAGS WIN32)
+else (WIN32)
+    set(ADDITIONAL_FLAGS)
+endif (WIN32)
+
+set(COMPILER_LIST ${CMAKE_C_COMPILER_ID} ${CMAKE_CXX_COMPILER_ID})
+list(GET COMPILER_LIST 0 COMPILER_ID)
+
+if("${COMPILER_ID}" STREQUAL "Clang")
+    # using Clang
+elseif("${COMPILER_ID}" STREQUAL "GNU")
+    # using GCC
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -Wconversion -pedantic")
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -g0 -O3 -march=native -mtune=native -ftree-vectorize -funroll-loops -flto -flto-partition=none -ffat-lto-objects")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -ftree-parallelize-loops=32")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -fopenmp")
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -mavx")
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -mprefer-vector-width=512")
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -ffast-math")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -fprofile-generate")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -fprofile-use")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -pg")
+    # set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -ggdb3")
+    set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -ggdb3")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-Map=${PROJECT_NAME}.map")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS_RELEASE} -Wl,-O2,--sort-common,--as-needed,-z,relro,-z,now,--copy-dt-needed-entries,-flto")
+    #target_link_libraries(${PROJECT_NAME} stdc++fs)
+    add_definitions(-D__GNU_GCC__)
+elseif("${COMPILER_ID}" STREQUAL "Intel")
+    # using Intel C++
+elseif("${COMPILER_ID}" STREQUAL "MSVC")
+    # using Visual Studio C++
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /MP")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /MAP:${PROJECT_NAME}.map")
+endif("${COMPILER_ID}" STREQUAL "Clang")
+
+set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS}")
+set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT}")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+set(CMAKE_CXX_FLAGS_DEBUG_INIT "${CMAKE_C_FLAGS_DEBUG_INIT}")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+set(CMAKE_CXX_FLAGS_RELEASE_INIT "${CMAKE_C_FLAGS_RELEASE_INIT}")
+set(CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
+set(CMAKE_CXX_FLAGS_MINSIZEREL_INIT "${CMAKE_C_FLAGS_MINSIZEREL_INIT}")
+set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+set(CMAKE_CXX_FLAGS_RELWITHDEBINFO_INIT "${CMAKE_C_FLAGS_RELWITHDEBINFO_INIT}")
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+set(SRCS
+    src/main.c
+)
+
+add_executable(${PROJECT_NAME} ${SRCS})
+
+find_package(SndFile REQUIRED)
+target_link_libraries(${PROJECT_NAME} PUBLIC SndFile::sndfile)
+
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+set(SRC_IDE
+    .clang-format
+    .clang-tidy
+    .gitignore
+    .github/workflows/README.md
+    .github/workflows/build_cmake.yml
+    AGENTS.md
+    CHANGELOG.md
+    LICENSE
+    README.md
+    VERSION.txt
+)
+
+list(REMOVE_DUPLICATES SRC_IDE)
+
+add_custom_target(target_for_ide SOURCES ${SRC_IDE})
+
+set(SRC_TESTS
+)
+
+add_custom_target(tests SOURCES ${SRC_TESTS})
