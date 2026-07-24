@@ -5,39 +5,79 @@
 
 #include "base.h"
 
+/** Packed logarithmic sample format selected at runtime. */
+typedef enum _lodec_format
+{
+    /** Eight-bit packed LNS format. */
+    LODEC_FORMAT_LNS8 = 8,
+
+    /** Sixteen-bit packed LNS format. */
+    LODEC_FORMAT_LNS16 = 16,
+} lodec_format_t;
+
 /**
- * Encode signed PCM samples as packed LNS16 values.
+ * Check whether a packed format was included in this build.
  *
+ * @param format Packed LNS format.
+ * @return true when @p format is available.
+ */
+bool lodec_format_available(lodec_format_t format);
+
+/**
+ * Return the serialized size of one sample in a packed format.
+ *
+ * @param format Packed LNS format.
+ * @return Bytes per packed sample, or zero when @p format is unavailable.
+ */
+unsigned lodec_format_bytes(lodec_format_t format);
+
+/**
+ * Encode signed PCM samples using a runtime-selected packed LNS format.
+ *
+ * Packed samples use canonical little-endian order. `lodec_init()` must
+ * succeed for the same @p format before this function is called.
+ *
+ * @param format Packed LNS format.
  * @param arr Input PCM sample array.
  * @param len Number of samples in @p arr.
  * @param buf Destination byte buffer.
  * @param buflen Capacity of @p buf in bytes.
  * @param verbose Whether to print each sample conversion.
- * @return Number of encoded bytes, or -1 when the destination is too small.
+ * @return Number of encoded bytes, or -1 for invalid arguments, an
+ * uninitialized codec, integer overflow, or insufficient destination space.
  */
-len_t lodec_enc(work_t *arr, len_t len, uint8_t *buf, len_t buflen, bool verbose);
+len_t lodec_enc(lodec_format_t format, const work_t *arr, len_t len, uint8_t *buf, len_t buflen,
+                bool verbose);
 
 /**
- * Decode packed LNS16 values to signed PCM samples.
+ * Decode runtime-selected packed LNS values to signed PCM samples.
  *
- * Values outside the signed 16-bit PCM range are saturated.
+ * Packed samples are read in canonical little-endian order. Values outside the
+ * signed 16-bit PCM range are saturated, and a trailing partial packed sample
+ * is rejected.
  *
+ * @param format Packed LNS format.
  * @param arr Destination PCM sample array.
  * @param arrlen Capacity of @p arr in samples.
- * @param buf Source buffer containing packed LNS16 values.
+ * @param buf Source buffer containing selected-format packed values.
  * @param buflen Number of encoded bytes in @p buf.
  * @param verbose Whether to print each sample conversion.
- * @return Number of decoded samples, or -1 when the destination is too small.
+ * @return Number of decoded samples, or -1 for invalid arguments, an
+ * uninitialized codec, malformed byte length, or insufficient destination
+ * space.
  */
-len_t lodec_dec(work_t *arr, len_t arrlen, uint8_t *buf, len_t buflen, bool verbose);
+len_t lodec_dec(lodec_format_t format, work_t *arr, len_t arrlen, const uint8_t *buf, len_t buflen,
+                bool verbose);
 
 /**
- * Initialize the LNS16 lookup tables.
+ * Initialize lookup tables for one runtime-selected LNS format.
  *
  * This function must be called before encoding or decoding.
  *
- * @return true after the tables have been initialized.
+ * @param format Packed LNS format.
+ * @return true after successful initialization, or false when @p format is not
+ * built in or its configured base cannot be represented safely.
  */
-bool lodec_init(void);
+bool lodec_init(lodec_format_t format);
 
 #endif  // LODEC_H

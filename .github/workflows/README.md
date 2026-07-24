@@ -7,7 +7,9 @@ Continuous integration for **lodec**.
 - [`build_cmake.yml`](build_cmake.yml) — **CMake build**. Configures, builds, and
   runs the `lodec` executable on every push and pull request against `master`.
   Builds `Debug` and `Release` in separate directories within one
-  `ghcr.io/dmytro-k/lodec-ci:ubuntu-26.04` container.
+  `ghcr.io/dmytro-k/lodec-ci:ubuntu-26.04` container. Each executable contains
+  both default-enabled formats and runs the reference WAV round trip with
+  `--format 8` and `--format 16`.
 - [`build_ci_image.yml`](build_ci_image.yml) — **CI container image**. Builds
   `.github/docker/lodec-ci.Dockerfile` and publishes it to GHCR after relevant
   changes on `master`, on manual dispatch, and on a weekly schedule. Pull

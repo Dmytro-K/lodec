@@ -1,1 +1,101 @@
 # lodec
+
+`lodec` is an early prototype of a low-complexity, logarithm-based audio codec.
+It currently round-trips signed 16-bit PCM samples through a runtime-selected
+logarithmic sample format; it does not yet define a complete audio
+bitstream, encoder, or decoder.
+
+## Packed LNS configuration
+
+Both formats are built by default. Their exponent-base parameters live in
+[`src/lodec_config.h`](src/lodec_config.h), while CMake controls whether each
+implementation is included:
+
+| Format | CLI selector | CMake option | Effective exponent base |
+| --- | --- | --- | --- |
+| LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | `(1 + 2^-12)^(13/10)` |
+| LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | `1 + 2^-3 = 9/8` |
+
+One bit stores the sign. Stored exponent zero is reserved for linear zero; all
+other codes store the unbiased exponent plus one. LNS16 uses 15 exponent bits;
+LNS8 uses 7.
+
+Disable an unused implementation for a smaller binary:
+
+```sh
+cmake -S . -B build/lns16-only \
+  -DLODEC_ENABLE_LNS8=OFF \
+  -DLODEC_ENABLE_LNS16=ON
+cmake --build build/lns16-only --parallel
+```
+
+Changing a format's base shift regenerates every dependent LUT during
+`lodec_init()`; no other source constant needs to be synchronized. LNS8 and
+LNS16 have separate encode and direct-decode LUTs. Both sets are linked by
+default; disabling a CMake option removes that implementation and its tables.
+The LNS16 direct-decode LUT currently costs about 128 KiB; this is a deliberate
+correctness-first tradeoff while the format is experimental.
+
+Packed samples are serialized in little-endian order. The raw byte buffer has
+no header, format version, width, or base identifier, so encoder and decoder
+must explicitly select the same format. Runtime-generated LUTs also depend on
+the platform math library and are not yet guaranteed bit-exact across systems.
+
+## LNS16 base range
+
+With the literal dyadic base `1 + 2^-12`, the largest LNS16 exponent represents
+only about `2976.60`. That cannot cover signed 16-bit PCM. The default therefore
+keeps `LNS16_BASE_SHIFT=12` as the inexpensive dyadic anchor and applies a
+rational power:
+
+```text
+b16 = (1 + 2^-12)^(13/10) = 1.0003173944347437...
+b16^32766 = 32797.12...
+```
+
+This covers `1 << 15` while preserving zero extra arithmetic in the per-sample
+path: the rational power is folded into the LUT values once at initialization.
+Setting both power macros to `1` selects the literal anchor, with the range
+limitation above.
+
+For an exact `32768` endpoint, the required power is:
+
+```text
+r = 15*ln(2) / (32766*ln(1 + 2^-12))
+  = 1.2998889448193653...
+```
+
+Thus the exact effective base is also `2^(15/32766)`. The simple `13/10`
+approximation overshoots the target by about `0.089%`. Non-base-2 LNS designs
+and the effect of base choice on error distribution are discussed in
+[Low precision logarithmic number systems: Beyond base-2](https://arxiv.org/abs/2102.06681).
+
+## Build
+
+The default build includes both formats. Select one for each invocation:
+
+```sh
+cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/Debug --parallel
+./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
+```
+
+## Documentation
+
+The documentation site is built with Docusaurus and managed with pnpm. Node.js
+20 or newer is required.
+
+```sh
+cd docusaurus
+pnpm install
+pnpm start
+```
+
+The development site is available at `http://localhost:51275`. Create and check
+the production build with:
+
+```sh
+pnpm build
+pnpm serve
+```

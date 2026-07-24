@@ -44,14 +44,30 @@ jobs:
       - name: Build Release
         run: cmake --build build/Release --parallel
 
-      - name: Run Debug
+      - name: Run Debug LNS16
         run: >
           ./build/Debug/lodec
+          --format 16
           samples/gs-16b-1c-48000hz-01s.wav
-          "$RUNNER_TEMP/lodec-output-debug.wav"
+          "$RUNNER_TEMP/lodec-output-debug-lns16.wav"
 
-      - name: Run Release
+      - name: Run Debug LNS8
+        run: >
+          ./build/Debug/lodec
+          --format 8
+          samples/gs-16b-1c-48000hz-01s.wav
+          "$RUNNER_TEMP/lodec-output-debug-lns8.wav"
+
+      - name: Run Release LNS16
         run: >
           ./build/Release/lodec
+          --format 16
           samples/gs-16b-1c-48000hz-01s.wav
-          "$RUNNER_TEMP/lodec-output-release.wav"
+          "$RUNNER_TEMP/lodec-output-release-lns16.wav"
+
+      - name: Run Release LNS8
+        run: >
+          ./build/Release/lodec
+          --format 8
+          samples/gs-16b-1c-48000hz-01s.wav
+          "$RUNNER_TEMP/lodec-output-release-lns8.wav"

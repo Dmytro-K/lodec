@@ -122,4 +122,9 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+
+# Docusaurus / pnpm
+/docusaurus/.docusaurus/
+/docusaurus/build/
+/docusaurus/node_modules/
 /.qtcreator/

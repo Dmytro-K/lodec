@@ -11,6 +11,12 @@ project(lodec
 include(GNUInstallDirs)
 
 option(LODEC_BUILD_DOCS "Enable the Doxygen documentation target" OFF)
+option(LODEC_ENABLE_LNS8 "Build the LNS8 implementation" ON)
+option(LODEC_ENABLE_LNS16 "Build the LNS16 implementation" ON)
+
+if(NOT LODEC_ENABLE_LNS8 AND NOT LODEC_ENABLE_LNS16)
+    message(FATAL_ERROR "At least one LNS format must be enabled")
+endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_C_STANDARD 23)
@@ -85,16 +91,36 @@ set(SRCS
     lib/getopt-plus/getopt-plus/getopt-plus.c
 )
 
+set(LODEC_ENABLE_LNS8_VALUE 0)
+if(LODEC_ENABLE_LNS8)
+    list(APPEND SRCS src/lns8.c)
+    set(LODEC_ENABLE_LNS8_VALUE 1)
+endif()
+
+set(LODEC_ENABLE_LNS16_VALUE 0)
+if(LODEC_ENABLE_LNS16)
+    list(APPEND SRCS src/lns16.c)
+    set(LODEC_ENABLE_LNS16_VALUE 1)
+endif()
+
 set(HDRS
     src/base.h
     src/io.h
+    src/lns16.h
+    src/lns8.h
     src/lodec.h
+    src/lodec_config.h
+    src/util.h
     
     lib/getopt-plus/getopt-plus/getopt-plus.h
 )
 
-add_executable(${PROJECT_NAME} ${SRCS} ${HDRS}
-    src/util.h)
+add_executable(${PROJECT_NAME} ${SRCS} ${HDRS})
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    LODEC_ENABLE_LNS8=${LODEC_ENABLE_LNS8_VALUE}
+    LODEC_ENABLE_LNS16=${LODEC_ENABLE_LNS16_VALUE}
+)
 
 find_package(SndFile CONFIG QUIET)
 if(TARGET SndFile::sndfile)
@@ -106,6 +132,10 @@ else()
 endif()
 
 target_link_libraries(${PROJECT_NAME} PUBLIC ${SNDFILE_TARGET})
+
+if(UNIX)
+    target_link_libraries(${PROJECT_NAME} PRIVATE m)
+endif()
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
@@ -141,6 +171,7 @@ if(LODEC_BUILD_DOCS)
     set(DOXYGEN_GENERATE_LATEX NO)
     set(DOXYGEN_OPTIMIZE_OUTPUT_FOR_C YES)
     set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/docs")
+    set(DOXYGEN_PREDEFINED DOXYGEN)
     set(DOXYGEN_PROJECT_NAME "${PROJECT_NAME}")
     set(DOXYGEN_RECURSIVE YES)
     set(DOXYGEN_WARN_AS_ERROR YES)

@@ -1,88 +1,158 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <getopt-plus.h>
 
 #include "io.h"
 #include "lodec.h"
 
+/**
+ * Parse the required `--format` option.
+ *
+ * @param option Parsed getopt-plus option state.
+ * @param format Receives the selected packed LNS format.
+ * @return true when the option occurs exactly once with value `8` or `16`.
+ */
+static bool parse_format(const arg_t *option, lodec_format_t *format)
+{
+    if ((1u != option->count) || (NULL == option->arg) || (NULL != option->arg->next))
+    {
+        return true;
+    }
+
+    if (0 == strcmp("8", option->arg->head))
+    {
+        *format = LODEC_FORMAT_LNS8;
+        return true;
+    }
+
+    if (0 == strcmp("16", option->arg->head))
+    {
+        *format = LODEC_FORMAT_LNS16;
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Run a selected LNS format as a WAV-file round-trip command-line tool.
+ *
+ * @param argc Number of command-line arguments.
+ * @param argv Command-line argument vector.
+ * @return `EXIT_SUCCESS` on success, or `EXIT_FAILURE`/a parser error on
+ * failure.
+ */
 int main(int argc, char *argv[])
 {
-    int long_arg = 0;
-    // int help = 0;
     arg_t options[] = {
-        /* These options set a flag. */
-        {{"verbose", optional_argument, &long_arg, 1}, "Some long argument", 0, "v", NULL},
+        {{"verbose", no_argument, NULL, 0}, "Print every sample conversion", 0, "v", NULL},
+        {{"format", required_argument, NULL, 0}, "Packed LNS format: 8 or 16", 0, "f:", NULL},
         {{0, 0, 0, 0}, NULL, 0, 0, NULL},
     };
 
+    const char *posargs_names[] = {"INPUT", "OUTPUT", NULL};
     const char *posargs[2] = {0};
 
-    int posargs_count =
-        args_parse(argc, argv, options, (const char *[]){"INPUT", "OUTPUT", NULL}, posargs, 2);
+    const int posargs_count = args_parse(argc, argv, options, posargs_names, posargs, 2);
     if (posargs_count < 0)
     {
         args_cleanup(options);
         return posargs_count;
     }
 
-    printf("longarg: %d\n", long_arg);
-    args_dbg(options);
-    printf("posargs:");
-    for (size_t i = 0; i < 2; ++i)
+    lodec_format_t format = LODEC_FORMAT_LNS16;
+    if (false == parse_format(&options[1], &format))
     {
-        if (posargs[i] == NULL)
-        {
-            break;
-        }
-        printf(" %s", posargs[i]);
+        fprintf(stderr, "--format must be specified exactly once as 8 or 16\n");
+        args_print_usage(argv[0], options, posargs_names);
+        args_cleanup(options);
+        return EXIT_FAILURE;
     }
-    printf("\n");
 
-    bool verbose = 0 != options[0].count;
+    if (false == lodec_format_available(format))
+    {
+        fprintf(stderr, "LNS%u is not enabled in this build\n", (unsigned)format);
+        args_cleanup(options);
+        return EXIT_FAILURE;
+    }
+
+    const bool verbose = 0u != options[0].count;
+    const unsigned format_bytes = lodec_format_bytes(format);
 
     const char *input_path = posargs[0];
     const char *output_path = posargs[1];
 
-    lodec_init();
+    work_t *samples = NULL;
+    uint8_t *buf = NULL;
+    work_t *out = NULL;
+    int result = EXIT_FAILURE;
+
+    if (false == lodec_init(format))
+    {
+        fprintf(stderr, "Failed to initialize LNS%u\n", (unsigned)format);
+        goto cleanup;
+    }
 
     len_t size = 0;
     SF_INFO info = {0};
-    work_t *samples = wav_read(input_path, &size, &info);
+    samples = wav_read(input_path, &size, &info);
     if (NULL == samples)
     {
-        return EXIT_FAILURE;
+        goto cleanup;
     }
 
-    size_t buflen = (size_t)size * sizeof(lns_t);
-    uint8_t *buf = malloc(buflen);
-
-    len_t enc_len = lodec_enc(samples, size, buf, (len_t)buflen, verbose);
-
-    work_t *out = malloc((size_t)size * sizeof(work_t));
-    if (NULL == out)
+    if ((0 > size) || (INT32_MAX / (len_t)format_bytes < size) ||
+        (SIZE_MAX / sizeof(work_t) < (size_t)size))
     {
-        free(samples);
-        free(buf);
-        return EXIT_FAILURE;
+        fprintf(stderr, "Input is too large for the codec length type\n");
+        goto cleanup;
     }
 
-    len_t dec_len = lodec_dec(out, size, buf, enc_len, verbose);
-
-    bool write_res = wav_write(output_path, out, dec_len, &info);
-    if (false == write_res)
+    const size_t buflen = (size_t)size * (size_t)format_bytes;
+    buf = malloc(buflen);
+    if ((0u != buflen) && (NULL == buf))
     {
-        free(samples);
-        free(buf);
-        free(out);
-        return EXIT_FAILURE;
+        fprintf(stderr, "Failed to allocate encoded buffer\n");
+        goto cleanup;
     }
 
+    const len_t enc_len = lodec_enc(format, samples, size, buf, (len_t)buflen, verbose);
+    if (0 > enc_len)
+    {
+        fprintf(stderr, "Failed to encode input samples\n");
+        goto cleanup;
+    }
+
+    const size_t output_size = (size_t)size * sizeof(work_t);
+    out = malloc(output_size);
+    if ((0u != output_size) && (NULL == out))
+    {
+        fprintf(stderr, "Failed to allocate decoded buffer\n");
+        goto cleanup;
+    }
+
+    const len_t dec_len = lodec_dec(format, out, size, buf, enc_len, verbose);
+    if (0 > dec_len)
+    {
+        fprintf(stderr, "Failed to decode packed samples\n");
+        goto cleanup;
+    }
+
+    if (false == wav_write(output_path, out, dec_len, &info))
+    {
+        goto cleanup;
+    }
+
+    result = EXIT_SUCCESS;
+
+cleanup:
     free(samples);
     free(buf);
     free(out);
 
     args_cleanup(options);
 
-    return EXIT_SUCCESS;
+    return result;
 }
