@@ -20,7 +20,7 @@ typedef uint8_t lns8_t;
 typedef uint16_t lns16_t;
 ```
 
-`lodec_format_t` selects LNS8 or LNS16 at runtime. Use
+`lodec_format_t` selects LNS8, LNSF8, or LNS16 at runtime. Use
 `lodec_format_available()` to check build availability and
 `lodec_format_bytes()` to obtain the packed size.
 
@@ -29,6 +29,7 @@ enum _lodec_format
 {
     LODEC_FORMAT_LNS8 = 8,
     LODEC_FORMAT_LNS16 = 16,
+    LODEC_FORMAT_LNSF8 = 0x108, /* identifier, not a bit width */
 };
 
 typedef enum _lodec_format lodec_format_t;
@@ -42,8 +43,8 @@ unsigned lodec_format_bytes(lodec_format_t format);
 ```
 
 `lodec_format_available()` reports whether the corresponding CMake option was
-enabled in this build. `lodec_format_bytes()` returns one for LNS8, two for
-LNS16, and zero for an unavailable or unknown format.
+enabled in this build. `lodec_format_bytes()` returns one for LNS8 and
+LNSF8, two for LNS16, and zero for an unavailable or unknown format.
 
 ## Initialization
 
@@ -52,25 +53,26 @@ bool lodec_init(lodec_format_t format);
 ```
 
 Call `lodec_init(format)` before encoding or decoding that format. It generates
-the corresponding lookup tables and returns `false` if the implementation is
+the corresponding lookup tables (LNSF8 has none) and returns `false` if the implementation is
 not built in or its base cannot be represented safely. Initialization is
-tracked independently for LNS8 and LNS16.
+tracked independently for each format.
 
 ## Encode
 
 ```c
 len_t lodec_enc(
     lodec_format_t format,
-    const work_t *arr,
+    const work_t *restrict arr,
     len_t len,
-    uint8_t *buf,
+    uint8_t *restrict buf,
     len_t buflen,
     bool verbose
 );
 ```
 
 Encodes `len` PCM16 samples into canonical little-endian packed bytes. On
-success, the result is the number of bytes written:
+success, the result is the number of bytes written. `arr` and `buf` must not
+overlap:
 
 ```text
 encoded_bytes = len * lodec_format_bytes(format)
@@ -89,17 +91,17 @@ The function returns `-1` when:
 ```c
 len_t lodec_dec(
     lodec_format_t format,
-    work_t *arr,
+    work_t *restrict arr,
     len_t arrlen,
-    const uint8_t *buf,
+    const uint8_t *restrict buf,
     len_t buflen,
     bool verbose
 );
 ```
 
 Decodes little-endian packed samples into PCM16. Reconstructed values outside
-the signed 16-bit range are saturated. On success, the function returns the
-number of samples written.
+the signed 16-bit range are saturated. `arr` and `buf` must not overlap. On
+success, the function returns the number of samples written.
 
 The function returns `-1` for invalid lengths or pointers, an uninitialized
 codec, a trailing partial packed sample, or an undersized output array.

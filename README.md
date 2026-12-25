@@ -7,7 +7,7 @@ bitstream, encoder, or decoder.
 
 ## Packed LNS configuration
 
-Both formats are built by default. Their exponent-base parameters live in
+All formats are built by default. Their exponent-base parameters live in
 [`src/lodec_config.h`](src/lodec_config.h), while CMake controls whether each
 implementation is included:
 
@@ -15,31 +15,45 @@ implementation is included:
 | --- | --- | --- | --- |
 | LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | `(1 + 2^-12)^(13/10)` |
 | LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | `1 + 2^-3 = 9/8` |
+| LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | same as LNS8 (`LNSF8_BASE`) |
 
 One bit stores the sign. Stored exponent zero is reserved for linear zero; all
 other codes store the unbiased exponent plus one. LNS16 uses 15 exponent bits;
 LNS8 uses 7.
+
+LNSF8 is a reference converter for evaluating the 8-bit concept: it has the
+LNS8 layout but calls the double-precision `log()` and `exp()` for every sample
+instead of using LUTs. `LNSF8_BASE` accepts any double greater than one, for
+example `-DCMAKE_C_FLAGS=-DLNSF8_BASE=1.086`.
 
 Disable an unused implementation for a smaller binary:
 
 ```sh
 cmake -S . -B build/lns16-only \
   -DLODEC_ENABLE_LNS8=OFF \
+  -DLODEC_ENABLE_LNSF8=OFF \
   -DLODEC_ENABLE_LNS16=ON
 cmake --build build/lns16-only --parallel
 ```
 
 Changing a format's base shift regenerates every dependent LUT during
 `lodec_init()`; no other source constant needs to be synchronized. LNS8 and
-LNS16 have separate encode and direct-decode LUTs. Both sets are linked by
-default; disabling a CMake option removes that implementation and its tables.
-The LNS16 direct-decode LUT currently costs about 128 KiB; this is a deliberate
-correctness-first tradeoff while the format is experimental.
+LNS16 have separate encode and direct-decode LUTs. Each format uses a
+gather-friendly 32-bit encode LUT for all 32769 PCM16 magnitudes, about 128 KiB
+per enabled format. The LNS16 direct-decode LUT costs another 128 KiB. These
+tables let GCC and Clang auto-vectorize the non-verbose bulk conversion loops.
+Both table sets are linked by default; disabling a CMake option removes that
+implementation and its tables.
 
 Packed samples are serialized in little-endian order. The raw byte buffer has
 no header, format version, width, or base identifier, so encoder and decoder
 must explicitly select the same format. Runtime-generated LUTs also depend on
 the platform math library and are not yet guaranteed bit-exact across systems.
+
+The input and output buffers passed to `lodec_enc()` or `lodec_dec()` must not
+overlap. The non-verbose path dispatches the runtime format once and uses a
+format-specialized bulk loop. Verbose conversion remains scalar because each
+sample is printed.
 
 ## LNS16 base range
 
@@ -72,13 +86,14 @@ and the effect of base choice on error distribution are discussed in
 
 ## Build
 
-The default build includes both formats. Select one for each invocation:
+The default build includes all formats. Select one for each invocation:
 
 ```sh
 cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/Debug --parallel
 ./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format f8 INPUT.wav OUTPUT.wav
 ```
 
 ## Documentation

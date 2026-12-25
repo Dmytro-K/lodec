@@ -6,13 +6,19 @@ description: The current LNS8 and LNS16 sample layouts and base configuration.
 # Packed LNS formats
 
 lodec represents each non-zero sample as a sign and a quantized logarithmic
-exponent. Both formats are included by default and selected for each conversion
+exponent. All formats are included by default and selected for each conversion
 at runtime.
 
 | Format | CLI selector | CMake option | Bytes/sample | Sign | Stored exponent | Effective base |
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | 2 | 1 bit | 15 bits | `(1 + 2^-12)^(13/10)` |
 | LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | 1 | 1 bit | 7 bits | `1 + 2^-3 = 9/8` |
+| LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | 1 | 1 bit | 7 bits | `LNSF8_BASE`, by default the LNS8 base |
+
+LNSF8 is a reference converter with the LNS8 layout. It evaluates
+double-precision `log()` and `exp()` for every sample, so the encoding and
+decoding tables described below apply only to LNS8 and LNS16. Use it to test the
+format, including arbitrary bases, without lookup-table error.
 
 ## Zero and sign
 
@@ -30,14 +36,19 @@ This offset leaves exponent zero available for silence.
 
 ## Encoding
 
-For a non-zero signed PCM16 sample, the selected converter:
+During initialization, each format evaluates the logarithmic conversion for
+every possible PCM16 magnitude:
 
-1. separates the sign from the magnitude;
-2. finds the magnitude's most significant set bit;
-3. normalizes the remaining mantissa;
-4. reads logarithmic contributions from generated lookup tables;
-5. rounds and clamps the exponent;
-6. combines the exponent with the sign bit.
+1. finds the magnitude's most significant set bit;
+2. normalizes the remaining mantissa;
+3. reads logarithmic contributions from generated lookup tables;
+4. rounds and clamps the exponent;
+5. stores the positive packed result in a 32-bit lookup entry.
+
+The non-verbose hot path then needs only magnitude/sign extraction, one
+gather-friendly lookup, sign insertion, and fixed-width byte stores. Keeping
+the LUT entries 32 bits wide costs about 128 KiB per format but allows GCC and
+Clang to auto-vectorize the bulk encoder on gather-capable targets.
 
 The logarithm tables use more fractional precision for LNS16 than for LNS8.
 Both table sets are present in a default build. Disabling a format's CMake
@@ -45,9 +56,10 @@ option removes its implementation and table storage.
 
 ## Decoding
 
-Each possible unbiased exponent has a direct lookup-table entry containing its
-rounded linear magnitude. The decoder reads that value, applies the sign, and
-the public `lodec_dec(format, ...)` path saturates the result to signed PCM16.
+Each possible stored exponent has a direct lookup-table entry containing its
+rounded linear magnitude, including a safe entry for stored exponent zero. The
+bulk decoder reads that value, applies the sign, and uses the asymmetric PCM16
+limits `+32767` and `-32768`.
 
 Tables for the selected format are generated with the platform math library
 during `lodec_init(format)`. Initializing one format does not initialize the
@@ -86,13 +98,15 @@ The defaults live in `src/lodec_config.h`:
 
 ```c
 #define LODEC_ENABLE_LNS8 1
+#define LODEC_ENABLE_LNSF8 1
 #define LODEC_ENABLE_LNS16 1
 #define LNS16_BASE_SHIFT 12u
 #define LNS16_BASE_POWER_NUMERATOR 13u
 #define LNS16_BASE_POWER_DENOMINATOR 10u
 #define LNS8_BASE_SHIFT 3u
+#define LNSF8_BASE (1.0 + (1.0 / (double)(1u << LNS8_BASE_SHIFT)))
 ```
 
-The CMake options set `LODEC_ENABLE_LNS8` and `LODEC_ENABLE_LNS16` for normal
+The CMake options set the `LODEC_ENABLE_*` macros for normal
 project builds. The remaining macros define each format's layout and numerical
 base independently; changing the LNS16 base does not change LNS8.

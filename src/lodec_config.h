@@ -8,6 +8,11 @@
 #define LODEC_ENABLE_LNS8 1
 #endif
 
+/** Whether the LNSF8 implementation is included in the current build. */
+#ifndef LODEC_ENABLE_LNSF8
+#define LODEC_ENABLE_LNSF8 1
+#endif
+
 /** Whether the LNS16 implementation is included in the current build. */
 #ifndef LODEC_ENABLE_LNS16
 #define LODEC_ENABLE_LNS16 1
@@ -40,15 +45,26 @@
 #define LNS8_BASE_SHIFT 3u
 #endif
 
+/**
+ * LNSF8 exponent base: any double greater than one. Defaults to the LNS8 base.
+ */
+#ifndef LNSF8_BASE
+#define LNSF8_BASE (1.0 + (1.0 / (double)(1u << LNS8_BASE_SHIFT)))
+#endif
+
 #if (0 != LODEC_ENABLE_LNS8) && (1 != LODEC_ENABLE_LNS8)
 #error "LODEC_ENABLE_LNS8 must be 0 or 1"
+#endif
+
+#if (0 != LODEC_ENABLE_LNSF8) && (1 != LODEC_ENABLE_LNSF8)
+#error "LODEC_ENABLE_LNSF8 must be 0 or 1"
 #endif
 
 #if (0 != LODEC_ENABLE_LNS16) && (1 != LODEC_ENABLE_LNS16)
 #error "LODEC_ENABLE_LNS16 must be 0 or 1"
 #endif
 
-#if (0 == LODEC_ENABLE_LNS8) && (0 == LODEC_ENABLE_LNS16)
+#if (0 == LODEC_ENABLE_LNS8) && (0 == LODEC_ENABLE_LNSF8) && (0 == LODEC_ENABLE_LNS16)
 #error "At least one LNS format must be enabled"
 #endif
 

@@ -13,6 +13,9 @@ typedef enum _lodec_format
 
     /** Sixteen-bit packed LNS format. */
     LODEC_FORMAT_LNS16 = 16,
+
+    /** LNS8 layout converted with double `log()`/`exp()`; not a bit width. */
+    LODEC_FORMAT_LNSF8 = 0x108,
 } lodec_format_t;
 
 /**
@@ -38,16 +41,16 @@ unsigned lodec_format_bytes(lodec_format_t format);
  * succeed for the same @p format before this function is called.
  *
  * @param format Packed LNS format.
- * @param arr Input PCM sample array.
+ * @param arr Input PCM sample array that does not overlap @p buf.
  * @param len Number of samples in @p arr.
- * @param buf Destination byte buffer.
+ * @param buf Destination byte buffer that does not overlap @p arr.
  * @param buflen Capacity of @p buf in bytes.
  * @param verbose Whether to print each sample conversion.
  * @return Number of encoded bytes, or -1 for invalid arguments, an
  * uninitialized codec, integer overflow, or insufficient destination space.
  */
-len_t lodec_enc(lodec_format_t format, const work_t *arr, len_t len, uint8_t *buf, len_t buflen,
-                bool verbose);
+len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
+                uint8_t *restrict buf, len_t buflen, bool verbose);
 
 /**
  * Decode runtime-selected packed LNS values to signed PCM samples.
@@ -57,17 +60,18 @@ len_t lodec_enc(lodec_format_t format, const work_t *arr, len_t len, uint8_t *bu
  * is rejected.
  *
  * @param format Packed LNS format.
- * @param arr Destination PCM sample array.
+ * @param arr Destination PCM sample array that does not overlap @p buf.
  * @param arrlen Capacity of @p arr in samples.
- * @param buf Source buffer containing selected-format packed values.
+ * @param buf Source buffer that does not overlap @p arr and contains
+ * selected-format packed values.
  * @param buflen Number of encoded bytes in @p buf.
  * @param verbose Whether to print each sample conversion.
  * @return Number of decoded samples, or -1 for invalid arguments, an
  * uninitialized codec, malformed byte length, or insufficient destination
  * space.
  */
-len_t lodec_dec(lodec_format_t format, work_t *arr, len_t arrlen, const uint8_t *buf, len_t buflen,
-                bool verbose);
+len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
+                const uint8_t *restrict buf, len_t buflen, bool verbose);
 
 /**
  * Initialize lookup tables for one runtime-selected LNS format.

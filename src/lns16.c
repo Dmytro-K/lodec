@@ -2,6 +2,7 @@
 
 #include <limits.h>
 #include <math.h>
+#include <stddef.h>
 
 #include "lodec_config.h"
 
@@ -37,8 +38,11 @@
 /** Mantissa LUT size, including the exact 2.0 endpoint. */
 #define LNS16_MANTISSA_LUT_SIZE (LNS16_MANTISSA_SEGMENTS + 1u)
 
-/** Number of entries in the direct unbiased-exponent decode LUT. */
-#define LNS16_EXP_LUT_SIZE (LNS16_MAX_EXPONENT + 1u)
+/** Number of entries in the direct stored-exponent decode LUT. */
+#define LNS16_EXP_LUT_SIZE ((uint32_t)LNS16_EXPONENT_MASK + 1u)
+
+/** Number of signed PCM16 magnitudes, including the magnitude of `INT16_MIN`. */
+#define LNS16_LINEAR_MAGNITUDE_LUT_SIZE ((uint32_t)INT16_MAX + 2u)
 
 /** Fractional-bit count used by the logarithm contribution LUTs. */
 #define LNS16_LOG_LUT_Q 32u
@@ -58,8 +62,11 @@ static uint64_t log2_lut[LNS16_LOG2_LUT_SIZE];
 /** Q32 contribution of every quantized normalized mantissa. */
 static uint64_t log_mantissa_lut[LNS16_MANTISSA_LUT_SIZE];
 
-/** Rounded linear magnitude for every unbiased LNS16 exponent. */
+/** Rounded linear magnitude for every stored LNS16 exponent, including zero. */
 static uint32_t exp_lut[LNS16_EXP_LUT_SIZE];
+
+/** Gather-friendly positive packed value for every signed PCM16 magnitude. */
+static uint32_t linear_magnitude_lut[LNS16_LINEAR_MAGNITUDE_LUT_SIZE];
 
 /**
  * Calculate the natural logarithm of the configured effective LNS16 base.
@@ -151,6 +158,35 @@ static inline unsigned msb_index_u32(uint32_t value)
 #endif
 }
 
+/**
+ * Convert an unsigned PCM16 magnitude to a positive packed LNS16 value.
+ *
+ * @param magnitude Magnitude in the range zero through 32768.
+ * @return Positive packed LNS16 value widened to `uint32_t`.
+ */
+static uint32_t encode_magnitude(uint32_t magnitude)
+{
+    if (0u == magnitude)
+    {
+        return LNS16_ZERO;
+    }
+
+    const unsigned k = msb_index_u32(magnitude);
+    const uint32_t normalized = magnitude << (31u - k);
+    const uint32_t fraction_q31 = normalized - UINT32_C(0x80000000);
+    const unsigned mantissa_index =
+        (unsigned)((fraction_q31 + LNS16_MANTISSA_ROUND_BIAS) >> LNS16_MANTISSA_INDEX_SHIFT);
+
+    const uint64_t contribution = log2_lut[k] + log_mantissa_lut[mantissa_index];
+    uint64_t exponent = (contribution + LNS16_LOG_LUT_ROUND) >> LNS16_LOG_LUT_Q;
+    if (LNS16_MAX_EXPONENT < exponent)
+    {
+        exponent = LNS16_MAX_EXPONENT;
+    }
+
+    return (uint32_t)exponent + 1u;
+}
+
 bool lns16_init(void)
 {
     double log_base = 0.0;
@@ -189,12 +225,13 @@ bool lns16_init(void)
     const double max_linear = (double)INT32_MAX;
     const double log_max_linear = log(max_linear);
 
-    for (uint32_t exponent = 0u; exponent < LNS16_EXP_LUT_SIZE; ++exponent)
+    exp_lut[0] = 0u;
+    for (uint32_t exponent = 0u; exponent <= LNS16_MAX_EXPONENT; ++exponent)
     {
         const double log_magnitude = (double)exponent * log_base;
         if (log_max_linear <= log_magnitude)
         {
-            exp_lut[exponent] = (uint32_t)INT32_MAX;
+            exp_lut[exponent + 1u] = (uint32_t)INT32_MAX;
             continue;
         }
 
@@ -205,7 +242,12 @@ bool lns16_init(void)
         }
 
         const double rounded = floor(magnitude + 0.5);
-        exp_lut[exponent] = (max_linear < rounded) ? (uint32_t)INT32_MAX : (uint32_t)rounded;
+        exp_lut[exponent + 1u] = (max_linear < rounded) ? (uint32_t)INT32_MAX : (uint32_t)rounded;
+    }
+
+    for (uint32_t magnitude = 0u; magnitude < LNS16_LINEAR_MAGNITUDE_LUT_SIZE; ++magnitude)
+    {
+        linear_magnitude_lut[magnitude] = encode_magnitude(magnitude);
     }
 
     return true;
@@ -219,25 +261,9 @@ lns16_t lns16_from_linear(work_t value)
     }
 
     const uint16_t sign = (uint16_t)((0 > value) ? LNS16_SIGN_MASK : UINT16_C(0));
-    const int32_t wide_value = (int32_t)value;
-    const uint32_t magnitude =
-        (0 > wide_value) ? (UINT32_C(0) - (uint32_t)wide_value) : (uint32_t)wide_value;
-    const unsigned k = msb_index_u32(magnitude);
-
-    const uint32_t normalized = magnitude << (31u - k);
-    const uint32_t fraction_q31 = normalized - UINT32_C(0x80000000);
-    const unsigned mantissa_index =
-        (unsigned)((fraction_q31 + LNS16_MANTISSA_ROUND_BIAS) >> LNS16_MANTISSA_INDEX_SHIFT);
-
-    const uint64_t contribution = log2_lut[k] + log_mantissa_lut[mantissa_index];
-    uint64_t exponent = (contribution + LNS16_LOG_LUT_ROUND) >> LNS16_LOG_LUT_Q;
-    if (LNS16_MAX_EXPONENT < exponent)
-    {
-        exponent = LNS16_MAX_EXPONENT;
-    }
-
-    const uint16_t stored_exponent = (uint16_t)(exponent + 1u);
-    return (lns16_t)(sign | stored_exponent);
+    const int32_t sample = (int32_t)value;
+    const uint32_t magnitude = (0 > sample) ? (UINT32_C(0) - (uint32_t)sample) : (uint32_t)sample;
+    return (lns16_t)(sign | (uint16_t)linear_magnitude_lut[magnitude]);
 }
 
 int32_t lns16_to_linear(lns16_t value)
@@ -248,13 +274,42 @@ int32_t lns16_to_linear(lns16_t value)
         return 0;
     }
 
-    const uint32_t magnitude = exp_lut[(uint32_t)stored_exponent - 1u];
+    const uint32_t magnitude = exp_lut[stored_exponent];
     if (0u != (value & LNS16_SIGN_MASK))
     {
         return -(int32_t)magnitude;
     }
 
     return (int32_t)magnitude;
+}
+
+void lns16_encode(const work_t *restrict arr, uint8_t *restrict buf, len_t len)
+{
+    for (len_t i = 0; i < len; ++i)
+    {
+        const int32_t sample = (int32_t)arr[i];
+        const uint32_t magnitude =
+            (0 > sample) ? (UINT32_C(0) - (uint32_t)sample) : (uint32_t)sample;
+        const uint32_t sign = (0 > sample) ? LNS16_SIGN_MASK : 0u;
+        const uint32_t encoded = linear_magnitude_lut[magnitude] | sign;
+        const size_t offset = (size_t)i * LODEC_LNS16_BYTES;
+        buf[offset] = (uint8_t)encoded;
+        buf[offset + 1u] = (uint8_t)(encoded >> 8u);
+    }
+}
+
+void lns16_decode(work_t *restrict arr, const uint8_t *restrict buf, len_t len)
+{
+    for (len_t i = 0; i < len; ++i)
+    {
+        const size_t offset = (size_t)i * LODEC_LNS16_BYTES;
+        const uint16_t value =
+            (uint16_t)buf[offset] | (uint16_t)((uint16_t)buf[offset + 1u] << 8u);
+        const int32_t magnitude = (int32_t)exp_lut[value & LNS16_EXPONENT_MASK];
+        const int32_t positive = (INT16_MAX < magnitude) ? INT16_MAX : magnitude;
+        const int32_t negative = (-(int32_t)INT16_MIN < magnitude) ? INT16_MIN : -magnitude;
+        arr[i] = (work_t)((0u != (value & LNS16_SIGN_MASK)) ? negative : positive);
+    }
 }
 
 #else

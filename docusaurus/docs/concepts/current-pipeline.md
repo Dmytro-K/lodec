@@ -11,7 +11,7 @@ conversion API and libsndfile I/O.
 ## Lifecycle
 
 ```text
-parse --format 8|16
+parse --format 8|f8|16
     │
     ├─ reject a format not included in this build
     │
@@ -25,11 +25,13 @@ wav_read()
     │
 lodec_enc(format, ...)
     │
-    ├─ serialize each LNS value to a byte buffer
+    ├─ dispatch once to a format-specific bulk encoder
+    ├─ gather packed magnitudes and serialize canonical bytes
     │
 lodec_dec(format, ...)
     │
-    ├─ reconstruct and saturate each PCM16 sample
+    ├─ dispatch once to a format-specific bulk decoder
+    ├─ gather magnitudes, apply sign, and saturate to PCM16
     │
 wav_write()
     │
@@ -46,10 +48,14 @@ The current CLI reads the complete input and allocates complete packed and
 decoded buffers. This is useful for a small prototype but is not a real-time or
 streaming architecture.
 
-The per-sample conversion functions themselves use lookup tables and do not
-allocate. Each format has separate static table storage, initialized by
-`lodec_init(format)`. A default build contains both implementations, while the
-CLI initializes only the selected one.
+The non-verbose conversion functions use compiler-auto-vectorizable bulk loops
+and do not allocate. Each format has separate static table storage, initialized
+by `lodec_init(format)`. The 32-bit encode magnitude LUT costs about 128 KiB per
+enabled format; the LNS16 decode LUT costs another 128 KiB. A default build
+contains both implementations, while the CLI initializes only the selected one.
+
+Verbose mode uses a scalar path because printing every conversion is an
+observable per-sample side effect.
 
 ## What is not part of the pipeline
 

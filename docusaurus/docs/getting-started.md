@@ -25,7 +25,7 @@ cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/Debug --parallel
 ```
 
-The default build contains both LNS8 and LNS16.
+The default build contains LNS8, LNSF8, and LNS16.
 
 ## Run a round trip
 
@@ -50,29 +50,34 @@ audio using the input stream metadata.
 
 ## Select a packed format
 
-Select the packed width for each invocation:
+Select the packed format for each invocation:
 
 ```bash
 ./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format f8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
 ```
 
-Both implementations are included by default. An unused implementation can be
+`f8` is the slow double-precision reference version of `8`.
+
+All implementations are included by default. An unused implementation can be
 removed at configure time:
 
 ```bash
 cmake -S . -B build/lns16-only \
   -DLODEC_ENABLE_LNS8=OFF \
+  -DLODEC_ENABLE_LNSF8=OFF \
   -DLODEC_ENABLE_LNS16=ON
 ```
 
-The two options are independent:
+The options are independent:
 
-| Build | `LODEC_ENABLE_LNS8` | `LODEC_ENABLE_LNS16` |
-| --- | --- | --- |
-| Default, both formats | `ON` | `ON` |
-| LNS8 only | `ON` | `OFF` |
-| LNS16 only | `OFF` | `ON` |
+| Build | `LODEC_ENABLE_LNS8` | `LODEC_ENABLE_LNSF8` | `LODEC_ENABLE_LNS16` |
+| --- | --- | --- | --- |
+| Default, all formats | `ON` | `ON` | `ON` |
+| LNS8 only | `ON` | `OFF` | `OFF` |
+| LNSF8 only | `OFF` | `ON` | `OFF` |
+| LNS16 only | `OFF` | `OFF` | `ON` |
 
 At least one format must remain enabled. The CLI still requires `--format`
 in a single-format build and reports an error if that format was not included.
@@ -82,6 +87,7 @@ Use a separate build directory when changing the enabled format set:
 ```bash
 cmake -S . -B build/lns8-only \
   -DLODEC_ENABLE_LNS8=ON \
+  -DLODEC_ENABLE_LNSF8=OFF \
   -DLODEC_ENABLE_LNS16=OFF
 cmake --build build/lns8-only --parallel
 ./build/lns8-only/lodec --format 8 INPUT.wav OUTPUT.wav

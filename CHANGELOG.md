@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adding per-sample floating-point work.
 - Serialized packed samples explicitly in little-endian byte order and reject
   invalid, overflowing, or partial-buffer lengths.
+- Restructured non-verbose conversion into format-specialized bulk loops and
+  gather-friendly magnitude LUTs so GCC and Clang can auto-vectorize the hot
+  path. Input and output buffers are now explicitly non-overlapping.
 
 ### Fixed
 
@@ -28,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Saturating clamp on the decode output before narrowing to `int16_t`.
 - Selectable LNS8 format with exponent base `1 + 2^-3 = 9/8`.
+- LNSF8 reference format (`--format f8`): the LNS8 layout converted with
+  double-precision `log()`/`exp()` and a freely configurable `LNSF8_BASE`.
 - Runtime `--format 8|16` CLI selection from one executable.
 - CI coverage for both formats in the Debug and Release executables.
 

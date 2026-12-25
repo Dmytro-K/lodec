@@ -12,9 +12,10 @@ include(GNUInstallDirs)
 
 option(LODEC_BUILD_DOCS "Enable the Doxygen documentation target" OFF)
 option(LODEC_ENABLE_LNS8 "Build the LNS8 implementation" ON)
+option(LODEC_ENABLE_LNSF8 "Build the LNSF8 (double log/exp) implementation" ON)
 option(LODEC_ENABLE_LNS16 "Build the LNS16 implementation" ON)
 
-if(NOT LODEC_ENABLE_LNS8 AND NOT LODEC_ENABLE_LNS16)
+if(NOT LODEC_ENABLE_LNS8 AND NOT LODEC_ENABLE_LNSF8 AND NOT LODEC_ENABLE_LNS16)
     message(FATAL_ERROR "At least one LNS format must be enabled")
 endif()
 
@@ -37,7 +38,7 @@ set(COMPILER_LIST ${CMAKE_C_COMPILER_ID} ${CMAKE_CXX_COMPILER_ID})
 list(GET COMPILER_LIST 0 COMPILER_ID)
 
 if("${COMPILER_ID}" STREQUAL "Clang")
-    # using Clang
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -march=native -mtune=native -ftree-vectorize -funroll-loops")
 elseif("${COMPILER_ID}" STREQUAL "GNU")
     # using GCC
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -Wconversion -pedantic")
@@ -97,6 +98,12 @@ if(LODEC_ENABLE_LNS8)
     set(LODEC_ENABLE_LNS8_VALUE 1)
 endif()
 
+set(LODEC_ENABLE_LNSF8_VALUE 0)
+if(LODEC_ENABLE_LNSF8)
+    list(APPEND SRCS src/lnsf8.c)
+    set(LODEC_ENABLE_LNSF8_VALUE 1)
+endif()
+
 set(LODEC_ENABLE_LNS16_VALUE 0)
 if(LODEC_ENABLE_LNS16)
     list(APPEND SRCS src/lns16.c)
@@ -108,6 +115,7 @@ set(HDRS
     src/io.h
     src/lns16.h
     src/lns8.h
+    src/lnsf8.h
     src/lodec.h
     src/lodec_config.h
     src/util.h
@@ -119,6 +127,7 @@ add_executable(${PROJECT_NAME} ${SRCS} ${HDRS})
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     LODEC_ENABLE_LNS8=${LODEC_ENABLE_LNS8_VALUE}
+    LODEC_ENABLE_LNSF8=${LODEC_ENABLE_LNSF8_VALUE}
     LODEC_ENABLE_LNS16=${LODEC_ENABLE_LNS16_VALUE}
 )
 
