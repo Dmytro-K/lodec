@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026, Dmytro-K
 """Print the constant tables and multipliers of src/adlns*.c and src/lns*.c."""
 
 import math

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026, Dmytro-K
+
 #include "lns8.h"
 
 #include "lns_math.h"

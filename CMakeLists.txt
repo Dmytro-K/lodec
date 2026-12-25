@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026, Dmytro-K
+
 cmake_minimum_required(VERSION 4.2.3)
 
 macro (dbg VARIABLE)

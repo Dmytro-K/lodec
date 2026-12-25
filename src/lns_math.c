@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026, Dmytro-K
+
 #include "lns_math.h"
 
 #if LODEC_ENABLE_LNS8 || LODEC_ENABLE_LNS16 || defined(DOXYGEN)
