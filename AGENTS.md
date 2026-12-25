@@ -4,30 +4,60 @@ Guidance for AI agents working on **lodec**. Read it before making changes.
 
 ## Project
 
-lodec is a **low-complexity, logarithm-based audio codec** written in C. It is at
-the earliest stage: the repository is essentially a stub, so almost all of the
-real codec still needs to be built. Be honest about that — do not describe planned
-code as if it already exists.
+lodec is a **low-complexity, logarithm-based audio codec** written in C. It is an
+early prototype: it converts signed 16-bit PCM to a packed logarithmic format and
+back. There is no file or stream format yet, and all formats may still change.
 
 - **Name:** lodec, short for "low-complexity logarithm-based audio codec".
 - **Language:** C, targeting **C23** (`CMAKE_C_STANDARD 23`, extensions on).
   This is a C project — not C++, not Qt.
-- **Current state:** `src/main.c` is a Hello World placeholder; there is no
-  encoder, decoder, bitstream, or DSP code yet. `README.md` is a single title line.
-- **Build system:** plain CMake, one executable `lodec` built from `set(SRCS …)`.
-- **No test suite, ctest wiring, or `docs/` directory exists yet.** Do not
-  reference these as if they do. Adding them is reasonable *future* guidance as
-  the codec grows.
+- **Goals:** speed, a cheap FPGA implementation, and small tables. Prefer shifts,
+  additions, and small constant tables; keep formats simple, without fat headers
+  or options nobody asked for.
+- **Build system:** plain CMake, one executable `lodec`. There is no library
+  target. Dependencies: libsndfile and the `lib/getopt-plus` submodule.
+- **No test suite or ctest wiring exists yet.** Do not reference them as if they
+  do.
+
+### Formats
+
+`--format` selects one at runtime, and a `LODEC_ENABLE_*` CMake option includes
+each implementation. `README.md` has the bases and details.
+
+| Selector | Samples | Math |
+| --- | --- | --- |
+| `16`, `8` | independent, 16 or 8 bits | integer, shared tables |
+| `f8` | independent, 8 bits | `double`, the reference for `8` |
+| `d8` | prediction errors, 8 bits | integer |
+| `df8` | prediction errors, 8 bits | `double`, the reference for `d8` |
+| `ad8` | prediction errors, 8 or 12 bits, in self-contained packets | integer |
+| `ad8-b32`, `ad6-b32`, `ad6-b16`, `ad5-b32` | prediction errors with one scale byte per block | integer |
+
+In `adN-bM`, N is the code size in bits and M is the number of samples of one
+channel in a block.
+
+### Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/lodec.[ch]` | public API: checks arguments and dispatches by format |
+| `src/lns8.[ch]`, `src/lns16.[ch]`, `src/lns_math.[ch]` | LNS8 and LNS16 with their shared `log2` and `2^x` tables |
+| `src/lnsf8.[ch]`, `src/dlnsf8.[ch]` | `double` reference formats |
+| `src/dlns8.[ch]`, `src/adlns8.[ch]`, `src/adlns_scaled.[ch]` | integer differential formats |
+| `src/dpcm.h` | shared prediction helpers |
+| `src/block.[ch]` | ADLNS8 packets of at most `LODEC_BLOCK_SIZE` bytes |
+| `src/lodec_config.h` | compile-time settings and their checks |
+| `src/main.c`, `src/io.[ch]` | CLI round trip and WAV files |
+| `tools/make_tables.py` | generates the constant tables |
+| `docusaurus/docs/` | user and format documentation |
+| `samples/` | test audio, CC BY 4.0; see `samples/README.md` |
 
 ## Communication
 
-Because the project is a near-empty stub, match the scope of your change to the
-size of the request and stay grounded in what actually exists.
-
 - Make surgical, minimal changes: touch only what the task requires; keep
   implementations compact.
-- Do not fabricate modules, tests, dependencies, a defined audio format, or
-  infrastructure. If something does not exist, say so.
+- Do not describe planned code as if it existed. If something does not exist,
+  say so.
 - Ask before large architectural commitments (codec/bitstream format, module
   layout, dependencies, public API) rather than deciding them unilaterally.
 - Prefer incremental steps that keep the tree buildable and warning-clean.
@@ -36,13 +66,12 @@ size of the request and stay grounded in what actually exists.
 ## Coding rules
 
 Write idiomatic C23 — no C++/Qt constructs (no classes, methods, templates,
-references, exceptions, RAII, namespaces, STL/Qt containers). These conventions
-apply from the first real codec code onward.
+references, exceptions, RAII, namespaces, STL/Qt containers).
 
 - **Naming:** `snake_case` for functions, variables, and struct/union/enum
   fields; `snake_case_t` for typedef'd structs and enums; `UPPER_CASE` for
   macros, `#define` constants, and enum constants
-  (e.g. `decode_frame`, `sample_rate`, `codec_state_t`, `LODEC_MAX_CHANNELS`).
+  (e.g. `lodec_enc_bound`, `block_info_t`, `ADLNS8_MAX_CHANNELS`).
 - Give each struct/enum tag a leading-underscore name and typedef it separately:
   `struct _foo { … }; typedef struct _foo foo_t;` (same for enums).
 - Make non-public helpers `static` (file-local) with short, readable names; do
@@ -56,6 +85,7 @@ apply from the first real codec code onward.
 - **Surface errors explicitly:** check every return code / errno-style result,
   propagate failures to the caller, and never swallow an error with a silent
   fallback or bare default — especially important when parsing untrusted streams.
+  List supported values as explicit cases; `default` returns an error.
 - Prefer static and automatic (stack) storage over `malloc`/`free` where
   practical (one-per-process state, fixed-size buffers); when heap is genuinely
   required, pair every allocation with a clear owner and free path.
@@ -68,132 +98,104 @@ apply from the first real codec code onward.
 - **Include order**, blank line between groups, alphabetical within each group:
   (1) the corresponding header for this `.c` file, (2) C standard library
   headers, (3) system/platform headers, (4) project headers.
-- Formatting and linting configs (`.clang-format`, `.clang-tidy`) are present at
-  the repo root. If you rely on them, run `clang-format` / `clang-tidy` — but be
-  aware they were inherited from a template and may not yet reflect this
-  project's intent; align the config with these rules if they conflict rather
-  than silently following stale settings.
-- Keep `README.md` (and any future format docs) in sync with behavior changes.
+- Document every function, type, macro, and file-level constant with a Doxygen
+  comment, including `static` ones. The `docs` target treats missing ones as errors.
+- Start every source file with the two-line SPDX license header.
+- Format C code with `clang-format --style=file -i src/*.[ch]`.
+  `scripts/install-format-hook.sh` installs a pre-commit hook that checks it.
+  `.clang-tidy` came from a C++ template and is not part of the validation.
 - Commit messages: one line, preferably ≤ 60 characters.
 
 ## Codec engineering
 
-Domain guidance for when real DSP/codec code exists. Items about code that does
-not exist yet are marked accordingly. Keep the codec's core logic free of I/O and
-CLI concerns so it can be exercised directly; `main.c` should stay a thin driver.
+Keep the codec free of file and CLI concerns; `main.c` stays a thin driver.
 
-**Sample formats, rates, channels, framing**
-- State supported input/output sample formats precisely (e.g. PCM signed
-  int16 little-endian, or float32 in [-1.0, 1.0]) and use fixed-width sample types.
-- Document supported sample rates and channel layout / interleaving (mono,
-  interleaved stereo L/R, or planar), and how frames are laid out in memory and
-  in the bitstream.
-- Pin down frame/block size (samples per channel per frame) as a named constant;
-  handle the trailing partial frame deliberately.
-- Validate format/rate/channel parameters at the API boundary and return a clear
-  error on unsupported combinations instead of misinterpreting the buffer.
-- Keep endianness explicit for anything crossing a file or the wire; do not rely
-  on host byte order.
+**Samples, channels, blocks**
+- The codec takes interleaved signed 16-bit PCM (`work_t`) with an explicit
+  channel count. It does not know the sample rate; the CLI copies it to the output.
+- Differential formats predict every channel separately; joint stereo `ad8` packets
+  predict the mean and the difference of the channels instead. The encoder must
+  predict from *reconstructed* samples, exactly as the decoder does.
+- Scaled ADLNS formats accept only whole blocks; `lodec_format_block_samples()`
+  gives the size. The CLI pads the last block and restores the original length.
+- Reject unsupported parameters at the API boundary with an error instead of
+  misinterpreting the buffer.
+- Packed data is little-endian. Do not rely on the host byte order.
 
-**Numeric domain (central to a log-based codec)**
-- Choose one numeric domain deliberately and document it at the top of the DSP
-  code: fixed-point (state the Q-format and word width, e.g. Q15/Q31) or
-  floating-point (state float vs double). Do not mix casually.
-- Fixed-point favors determinism, low complexity, and portability but needs
-  explicit scaling/overflow discipline; floating-point is easier to reason about
-  but risks reproducibility. Record the tradeoff chosen and why.
-- For the log/exp core, decide the representation up front (log base, fixed-point
-  tables vs `logf`/`expf`, table sizes, interpolation) — it drives both accuracy
-  and cycle cost, the defining constraint of a low-complexity codec.
-- Make every scaling factor a named constant with a comment on its Q-format;
-  generate lookup tables from a documented formula (checked-in generator or
-  comment), not hand-pasted magic numbers.
+**Numeric domain**
+- Every format is integer except `f8` and `df8`, which exist only as references.
+  Do not add floating-point math to the integer ones.
+- State the Q-format of every fixed-point constant and table.
+- Generate tables with `tools/make_tables.py`; do not paste numbers by hand. When a
+  base or table changes, change the script too.
+- Use wide intermediates for fixed-point multiplies, and saturate rather than wrap
+  when converting to PCM16.
+- Define how zero and the sign are coded; the logarithm of zero does not exist.
 
-**Encoder/decoder symmetry and round-trip**
-- Design encoder and decoder as mirror images; for every forward transform,
-  quantization, or log-domain step there is one clearly-corresponding inverse.
-- Share quantization/log/exp tables and frame constants via a single header so
-  the two halves cannot drift apart.
-- *Once encode/decode exist:* make a round-trip test (`decode(encode(x))`) the
-  primary regression, comparing against reference within the design's tolerance
-  (bit-exact if lossless-by-design, otherwise bounded error).
-- Test edge inputs: full-scale (±max), digital silence, DC offset, single-sample
-  impulses, loudest/quietest signals, plus short final frames and empty input.
+**Encoder/decoder symmetry**
+- For every encoding step there is one clearly corresponding inverse. Share tables
+  and constants so that the two halves cannot drift apart.
+- Check `decode(encode(x))` against the expected error, and test edge inputs:
+  full scale, silence, DC offset, impulses, full-scale square waves, short and
+  empty input, and several channel counts.
+- Decoders read untrusted data: check lengths and header fields, and never read or
+  write out of bounds on malformed input.
 
-**Numeric robustness and real-time safety**
-- Guard integer overflow in accumulators and fixed-point multiplies (wide
-  intermediates, e.g. int32/int64 for int16 samples); saturate rather than wrap
-  on output conversion, with an explicit rounding mode.
-- Guard the log domain: `log` of zero/negative is undefined — define how silence
-  and sign are handled (epsilon floor, or separate sign/magnitude encoding).
-- In float paths, defend against NaN/Inf propagation and denormals; document any
-  reliance on flush-to-zero.
-- Keep the per-sample/per-frame path allocation-free: allocate working buffers
-  once at init (sized from frame size and channel count) and reuse them; no
-  `malloc`/`free`, file I/O, locks, or `printf` in the hot path.
-- Separate a `codec_init` / `codec_free` lifecycle from steady-state
-  `encode_frame` / `decode_frame` so allocation and validation stay out of the
-  tight loop; enforce bounds (max frame size, max channels) explicitly.
-- Add asserts / bounded checks on invariants (sample ranges, buffer sizes, table
-  indices) in Debug builds.
+**Speed**
+- Keep the conversion loops free of allocation, file I/O, and locks. Only the
+  verbose path prints.
+- Dispatch the format once per call, then run a loop specialized for it.
 
-**Determinism and bitstream (once a format exists)**
-- Decide and document whether output is bit-exact reproducible. This is a
-  realistic, valuable goal for a low-complexity codec and greatly simplifies
-  testing — but note it is **at odds with the current Release build**, which
-  forces `-ffast-math` (reassociation, no strict NaN/Inf) and `-march=native`
-  (host-specific instructions). If bit-exact reproducibility becomes a
-  requirement, those flags must be revisited (e.g. drop `-ffast-math`, use
-  `-ffp-contract=off`, fix the target arch) and exact-math paths kept in
-  integer/fixed-point.
-- Avoid other platform-dependent constructs: reliance on `long double` width,
-  FMA-contraction-sensitive results, or unspecified evaluation order affecting
-  accumulation. Rely on no uninitialized memory, addresses, or timestamps.
-- When a bitstream is introduced, treat it as a contract: write down exact
-  header/per-frame layout, bit/byte order, and field widths, and signal sample
-  rate / channels / frame size in the header. Include a **format version field**
-  from day one; have the decoder validate it and reject unknown streams cleanly.
-- Treat the format as unstable until reference vectors exist. When the format
-  changes, update the doc, bump the version, and regenerate vectors in the same
-  change so code, docs, and tests never drift.
-- Track **complexity as a first-class metric** (rough cycles-per-sample or
-  encode/decode time on a fixed clip, plus peak/steady-state memory) alongside
-  objective quality (SNR/PSNR). Remember objective metrics are a guardrail;
-  final lossy-codec quality is judged by careful listening.
+**Determinism and data formats**
+- Integer formats must give identical bytes and samples in every build. `f8` and
+  `df8` have no such guarantee: Release uses `-ffast-math` and `-march=native`.
+- Packed data has no header, so both sides must select the same format. Only `ad8`
+  packets have one, with a version field.
+- When a data layout changes, update its documentation in the same change, and
+  `LODEC_BLOCK_VERSION` if the `ad8` packets change.
+
+**Measuring**
+- Compare formats by speed, table size, bits per sample, and quality (SNR and a
+  perceptual metric), and always include linear PCM of similar sizes. Metrics are a
+  guardrail; careful listening decides.
 
 ## Change guidance
 
-- Keep changes surgical, C-idiomatic, and honest about the stub stage.
-- When adding new translation units, add them to the `set(SRCS …)` list in
-  `CMakeLists.txt` (which feeds `add_executable(${PROJECT_NAME} ${SRCS})`) so
-  they compile and link.
-- Cover new logic with tests *once a test harness exists* (round-trip and
-  reference-vector tests are the natural first ones). There is no test harness
-  today — this is future guidance, not existing infrastructure.
+- Add new translation units and headers to `SRCS` and `HDRS` in `CMakeLists.txt`.
+  Optional formats append theirs under their `LODEC_ENABLE_*` option.
+- A new format touches `lodec.h`, every `switch` in `lodec.c`, and in `main.c` the
+  parser, the format name, and the help text. A new module also needs a CMake option
+  and its checks in `lodec_config.h`.
+- Keep `README.md`, `CHANGELOG.md`, and `docusaurus/docs/` in sync with behavior
+  changes. The list of formats appears in several of them.
 
 ## Validation
 
-Only the commands below work today. There is no test suite or ctest wiring, so
-validation currently means a clean, warning-free build and a successful run.
+There is no test suite, so validation means a warning-free build and round trips of
+the affected formats.
 
-- **Configure:** `cmake -S . -B build/Debug`
-- **Build:** `cmake --build build/Debug` (add `--parallel` to use all cores)
-- **Run:** `build/Debug/lodec`
-- **Full check:** `cmake -S . -B build/Debug && cmake --build build/Debug --parallel && build/Debug/lodec`
-- Default build type is **Debug** (adds `-ggdb3`). **Release**
-  (`-DCMAKE_BUILD_TYPE=Release`) is aggressive and host-specific:
-  `-O3 -march=native -mtune=native -ftree-vectorize -funroll-loops -flto`
-  and, importantly, `-ffast-math` — so Release output is neither portable nor
-  bit-reproducible (see Codec engineering › Determinism).
-  `compile_commands.json` is exported at `build/compile_commands.json` for
-  editor/LSP tooling.
+```sh
+git submodule update --init
+cmake -S . -B build/Debug
+cmake --build build/Debug --parallel
+build/Debug/lodec --format 16 samples/gs-16b-1c-48000hz.wav /tmp/out.wav
+```
+
+- Also try a stereo sample, and a Release build (`-DCMAKE_BUILD_TYPE=Release`) when
+  the conversion code changes. Integer formats must write the same file in both.
+- When a change must not affect the output, compare the files from before and after
+  it byte by byte.
+- Debug is the default build type. Release is tuned for the host CPU, so its
+  binaries are not portable.
 - Code must be **warning-clean**. The GCC build enables
-  `-Wall -Wextra -Wconversion`; no extra warning flags are set for Clang or MSVC
-  yet. Treat new warnings as defects, not noise, and watch `-Wconversion` in
-  particular — silent sample-type narrowing matters a lot in a codec. Consider
-  tightening the flag set (`-pedantic`, `-Wformat=2`, `-Werror`) as the codebase
-  matures.
-- Do **not** run `ctest` or reference a test directory — none exist. `build/Debug/lodec`
-  is the current smoke test. As the codec takes shape, add a harness (e.g. CTest
-  via `enable_testing()` / `add_test`) with round-trip and reference-vector
-  checks — future work, not existing infrastructure.
+  `-Wall -Wextra -Wconversion -pedantic`; no extra warning flags are set for Clang
+  or MSVC. Treat new warnings as defects, `-Wconversion` ones in particular.
+- For parsing or buffer changes, also run with
+  `-DCMAKE_C_FLAGS="-fsanitize=address,undefined"`.
+- When CMake options change, check a build with that format disabled and one with
+  only that format.
+- API documentation: configure with `-DLODEC_BUILD_DOCS=ON` and build the `docs`
+  target.
+- Documentation site: `pnpm install` and `pnpm build` in `docusaurus/`.
+- CI builds Debug and Release and runs `16`, `8`, `f8`, `df8`, `d8`, and `ad8`; it
+  does not run the scaled ADLNS formats yet.
