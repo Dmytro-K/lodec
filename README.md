@@ -113,6 +113,33 @@ overlap. The non-verbose path dispatches the runtime format once and uses a
 format-specialized bulk loop. Verbose conversion remains scalar because each
 sample is printed.
 
+## Quality
+
+Each cell is the signal-to-noise ratio in dB and the
+[Zimtohrli](https://github.com/google/zimtohrli) score, from 1 (bad) to 5 (no
+audible difference). Linear PCM, rounded without dither, is there for comparison.
+
+| Format | Bits per sample | Mono | Mono, 30 dB quieter | Stereo |
+| --- | ---: | ---: | ---: | ---: |
+| PCM, 16 bits | 16 | exact | exact | exact |
+| LNS16 | 16 | 80.4 / 5.00 | exact | 80.4 / 5.00 |
+| PCM, 12 bits | 12 | 59.1 / 4.95 | 29.5 / 4.57 | 59.4 / 4.95 |
+| ADLNS8-B32 | 8.25 | 64.2 / 5.00 | 70.2 / 5.00 | 62.3 / 5.00 |
+| ADLNS8, mono | 8.05 | 54.9 / 5.00 | 55.0 / 5.00 | – |
+| PCM, 8 bits | 8 | 35.3 / 3.68 | 6.8 / 2.00 | 35.7 / 3.89 |
+| LNS8, LNSF8 | 8 | 29.4 / 4.05 | 29.3 / 4.57 | 29.4 / 4.20 |
+| DLNS8, DLNSF8 | 8 | 49.1 / 4.98 | 48.5 / 5.00 | 47.5 / 4.98 |
+| ADLNS6-B16 | 6.5 | 52.8 / 4.99 | 53.2 / 5.00 | 50.9 / 4.99 |
+| ADLNS6-B32 | 6.25 | 52.0 / 4.99 | 52.4 / 5.00 | 50.0 / 4.99 |
+| ADLNS8, joint stereo | 6.10 | – | – | 40.3 / 4.95 |
+| PCM, 6 bits | 6 | 23.5 / 2.77 | 0.2 / 2.02 | 23.9 / 2.91 |
+| ADLNS5-B32 | 5.25 | 45.5 / 4.97 | 45.2 / 5.00 | 43.5 / 4.97 |
+
+The signals are `samples/gs-16b-1c-48000hz.wav`, the same file 30 dB quieter, and
+`samples/gs-16b-2c-48000hz.wav`, with default settings. This is one piece of music
+and no listening test, so expect other results for other material. In particular,
+the differential formats lose accuracy when the signal has strong high frequencies.
+
 ## LNS16 base range
 
 With the literal dyadic base `1 + 2^-12`, the largest LNS16 exponent represents
