@@ -1,9 +1,11 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <getopt-plus.h>
 
+#include "block.h"
 #include "io.h"
 #include "lodec.h"
 
@@ -12,7 +14,8 @@
  *
  * @param option Parsed getopt-plus option state.
  * @param format Receives the selected packed LNS format.
- * @return true when the option occurs exactly once with value `8`, `d8`, `f8`, `df8`, or `16`.
+ * @return true when the option occurs exactly once with value `8`, `d8`, `ad8`, `f8`, `df8`, or
+ * `16`.
  */
 static bool parse_format(const arg_t *option, lodec_format_t *format)
 {
@@ -30,6 +33,12 @@ static bool parse_format(const arg_t *option, lodec_format_t *format)
     if (0 == strcmp("d8", option->arg->head))
     {
         *format = LODEC_FORMAT_DLNS8;
+        return true;
+    }
+
+    if (0 == strcmp("ad8", option->arg->head))
+    {
+        *format = LODEC_FORMAT_ADLNS8;
         return true;
     }
 
@@ -76,12 +85,123 @@ static const char *format_name(lodec_format_t format)
         case LODEC_FORMAT_DLNS8:
             return "DLNS8";
 
+        case LODEC_FORMAT_ADLNS8:
+            return "ADLNS8";
+
         case LODEC_FORMAT_LNS16:
             return "LNS16";
     }
 
     return "unknown format";
 }
+
+/**
+ * Parse the optional `--block-size` option.
+ *
+ * @param option Parsed getopt-plus option state.
+ * @param size Receives the block size; unchanged when the option is absent.
+ * @return true when the option is absent or is one non-negative number.
+ */
+static bool parse_block_size(const arg_t *option, len_t *size)
+{
+    if (0u == option->count)
+    {
+        return true;
+    }
+
+    if ((1u != option->count) || (NULL == option->arg))
+    {
+        return false;
+    }
+
+    char *end = NULL;
+    errno = 0;
+    const long value = strtol(option->arg->head, &end, 10);
+    if ((0 != errno) || (end == option->arg->head) || ('\0' != *end) || (0 > value) ||
+        (INT32_MAX < value))
+    {
+        return false;
+    }
+
+    *size = (len_t)value;
+    return true;
+}
+
+#if LODEC_ENABLE_ADLNS8 || defined(DOXYGEN)
+/**
+ * Encode samples to self-contained blocks and decode every block.
+ *
+ * @param samples Input interleaved PCM samples.
+ * @param size Number of samples of all channels.
+ * @param channels Number of interleaved channels.
+ * @param block_size Largest block size in bytes.
+ * @param out Destination with room for @p size samples.
+ * @param verbose Whether to print every block.
+ * @return true on success.
+ */
+static bool round_trip_blocks(const work_t *samples, len_t size, unsigned channels,
+                              len_t block_size, work_t *out, bool verbose)
+{
+    uint8_t *block = malloc((size_t)block_size);
+    if (NULL == block)
+    {
+        fprintf(stderr, "Failed to allocate block buffer\n");
+        return false;
+    }
+
+    double bytes = 0.0;
+    len_t blocks = 0;
+    len_t joint_blocks = 0;
+    len_t position = 0;
+    while (position < size)
+    {
+        const len_t left = (size - position) / (len_t)channels;
+        const uint32_t first_frame = (uint32_t)position / channels;
+        len_t written = 0;
+        const len_t frames = lodec_block_enc(&samples[position], left, channels, first_frame,
+                                             block, block_size, &written);
+        if (1 > frames)
+        {
+            fprintf(stderr, "Failed to encode a block of %d bytes\n", (int)block_size);
+            break;
+        }
+
+        block_info_t info = {0};
+        if (frames != lodec_block_dec(&out[position], size - position, block, written, &info))
+        {
+            fprintf(stderr, "Failed to decode a block\n");
+            break;
+        }
+
+        if (verbose)
+        {
+            printf("block: %d first frame: %u frames: %u bytes: %d mode: %s\n", (int)blocks,
+                   (unsigned)info.first_frame, (unsigned)info.frames, (int)written,
+                   (LODEC_BLOCK_MODE_JOINT == info.mode) ? "joint" : "separate");
+        }
+
+        bytes += written;
+        ++blocks;
+        joint_blocks += (LODEC_BLOCK_MODE_JOINT == info.mode) ? 1 : 0;
+        position += frames * (len_t)channels;
+    }
+
+    free(block);
+
+    if (position < size)
+    {
+        return false;
+    }
+
+    if (0 < size)
+    {
+        printf("Encoded size: %.3f bits per sample in %d blocks, %d joint stereo\n",
+               (8.0 * bytes) / size, (int)blocks, (int)joint_blocks);
+    }
+
+    return true;
+}
+#endif
 
 /**
  * Run a selected LNS format as a WAV-file round-trip command-line tool.
@@ -96,9 +216,14 @@ int main(int argc, char *argv[])
     arg_t options[] = {
         {{"verbose", no_argument, NULL, 0}, "Print every sample conversion", 0, "v", NULL},
         {{"format", required_argument, NULL, 0},
-         "Packed LNS format: 8, d8, f8, df8, or 16",
+         "Packed LNS format: 8, d8, ad8, f8, df8, or 16",
          0,
          "f:",
+         NULL},
+        {{"block-size", required_argument, NULL, 0},
+         "Largest ad8 block in bytes, 0 for one unframed stream",
+         0,
+         "b:",
          NULL},
         {{0, 0, 0, 0}, NULL, 0, 0, NULL},
     };
@@ -116,7 +241,18 @@ int main(int argc, char *argv[])
     lodec_format_t format = LODEC_FORMAT_LNS16;
     if (false == parse_format(&options[1], &format))
     {
-        fprintf(stderr, "--format must be specified exactly once as 8, d8, f8, df8, or 16\n");
+        fprintf(stderr, "--format must be specified exactly once as 8, d8, ad8, f8, df8, or 16\n");
+        args_print_usage(argv[0], options, posargs_names);
+        args_cleanup(options);
+        return EXIT_FAILURE;
+    }
+
+    len_t block_size = LODEC_BLOCK_SIZE;
+    if ((false == parse_block_size(&options[2], &block_size)) ||
+        ((0u != options[2].count) && (LODEC_FORMAT_ADLNS8 != format)))
+    {
+        fprintf(stderr,
+                "--block-size must be one non-negative number and requires --format ad8\n");
         args_print_usage(argv[0], options, posargs_names);
         args_cleanup(options);
         return EXIT_FAILURE;
@@ -130,7 +266,6 @@ int main(int argc, char *argv[])
     }
 
     const bool verbose = 0u != options[0].count;
-    const unsigned format_bytes = lodec_format_bytes(format);
 
     const char *input_path = posargs[0];
     const char *output_path = posargs[1];
@@ -154,26 +289,10 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    if ((0 > size) || (INT32_MAX / (len_t)format_bytes < size) ||
-        (SIZE_MAX / sizeof(work_t) < (size_t)size))
+    const len_t buflen = lodec_enc_bound(format, size);
+    if ((0 > buflen) || (SIZE_MAX / sizeof(work_t) < (size_t)size))
     {
         fprintf(stderr, "Input is too large for the codec length type\n");
-        goto cleanup;
-    }
-
-    const size_t buflen = (size_t)size * (size_t)format_bytes;
-    buf = malloc(buflen);
-    if ((0u != buflen) && (NULL == buf))
-    {
-        fprintf(stderr, "Failed to allocate encoded buffer\n");
-        goto cleanup;
-    }
-
-    const unsigned channels = (unsigned)info.channels;
-    const len_t enc_len = lodec_enc(format, channels, samples, size, buf, (len_t)buflen, verbose);
-    if (0 > enc_len)
-    {
-        fprintf(stderr, "Failed to encode input samples\n");
         goto cleanup;
     }
 
@@ -183,6 +302,46 @@ int main(int argc, char *argv[])
     {
         fprintf(stderr, "Failed to allocate decoded buffer\n");
         goto cleanup;
+    }
+
+    const unsigned channels = (unsigned)info.channels;
+
+#if LODEC_ENABLE_ADLNS8
+    if ((LODEC_FORMAT_ADLNS8 == format) && (ADLNS8_MAX_CHANNELS < channels))
+    {
+        fprintf(stderr, "ADLNS8 supports up to %u channel(s) in this build, the input has %u\n",
+                (unsigned)ADLNS8_MAX_CHANNELS, channels);
+        goto cleanup;
+    }
+
+    if ((LODEC_FORMAT_ADLNS8 == format) && (0 != block_size))
+    {
+        if (round_trip_blocks(samples, size, channels, block_size, out, verbose) &&
+            wav_write(output_path, out, size, &info))
+        {
+            result = EXIT_SUCCESS;
+        }
+        goto cleanup;
+    }
+#endif
+
+    buf = malloc((size_t)buflen);
+    if ((0 != buflen) && (NULL == buf))
+    {
+        fprintf(stderr, "Failed to allocate encoded buffer\n");
+        goto cleanup;
+    }
+
+    const len_t enc_len = lodec_enc(format, channels, samples, size, buf, buflen, verbose);
+    if (0 > enc_len)
+    {
+        fprintf(stderr, "Failed to encode input samples\n");
+        goto cleanup;
+    }
+
+    if ((LODEC_FORMAT_ADLNS8 == format) && (0 < size))
+    {
+        printf("Encoded size: %.3f bits per sample\n", (8.0 * enc_len) / size);
     }
 
     const len_t dec_len = lodec_dec(format, channels, out, size, buf, enc_len, verbose);

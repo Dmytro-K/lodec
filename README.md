@@ -17,6 +17,7 @@ implementation is included:
 | LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | `1 + 2^-3 = 9/8` |
 | LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | same as LNS8 (`LNSF8_BASE`) |
 | DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | `1 + 2^-3 = 9/8` (fixed) |
+| ADLNS8 (experimental) | `--format ad8` | `LODEC_ENABLE_ADLNS8` | `1 + 2^-4 = 17/16` (`ADLNS8_BASE_SHIFT`) |
 | DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | `1 + 2^-3 = 9/8` (`DLNSF8_BASE`) |
 
 One bit stores the sign. Stored exponent zero is reserved for linear zero; all
@@ -49,12 +50,35 @@ DLNS8 is the integer implementation of DLNSF8. It has one constant table of 24
 are computed as `x + (x >> 3)`. With the default DLNSF8 settings both formats
 produce identical bytes and samples.
 
+ADLNS8 is an experimental integer variant with finer levels and variable-length
+codes: 8 bits per sample, or 12 bits for a large prediction error. It uses a
+108-byte table. `ADLNS8_BASE_SHIFT` accepts 3 through 6, for example
+`-DCMAKE_C_FLAGS=-DADLNS8_BASE_SHIFT=5u`; larger values improve quality and
+produce more 12-bit codes. The CLI prints the resulting bits per sample. Because
+the size varies, samples cannot be addressed directly.
+
+ADLNS8 audio is split into self-contained blocks of at most 1400 bytes, so that
+each fits in one UDP packet without jumbo frames. Blocks can be decoded in any
+order, and a lost or corrupted one does not affect the others. Set another limit
+with `--block-size BYTES` or the `LODEC_BLOCK_SIZE` macro; `--block-size 0` uses
+one stream without blocks. The block layout is unstable.
+
+Stereo blocks store the mean of the channels as ADLNS8 and their difference as
+4-bit logarithmic codes, 12 bits per frame instead of 16. A block codes the
+channels separately when that would be too inaccurate for either of them;
+`LODEC_BLOCK_JOINT_SNR_BITS` sets the limit, and 0 disables joint stereo.
+
+For a mono-only build, add `-DADLNS8_MAX_CHANNELS=1u` to the C flags. It leaves
+out joint stereo, shrinks the table to 76 bytes, and lowers the encoder stack
+usage. The mono data stays the same.
+
 Disable an unused implementation for a smaller binary:
 
 ```sh
 cmake -S . -B build/lns16-only \
   -DLODEC_ENABLE_LNS8=OFF \
   -DLODEC_ENABLE_DLNS8=OFF \
+  -DLODEC_ENABLE_ADLNS8=OFF \
   -DLODEC_ENABLE_LNSF8=OFF \
   -DLODEC_ENABLE_DLNSF8=OFF \
   -DLODEC_ENABLE_LNS16=ON
@@ -119,6 +143,7 @@ cmake --build build/Debug --parallel
 ./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format d8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format ad8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format f8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format df8 INPUT.wav OUTPUT.wav
 ```

@@ -20,7 +20,7 @@ typedef uint8_t lns8_t;
 typedef uint16_t lns16_t;
 ```
 
-`lodec_format_t` selects LNS8, DLNS8, LNSF8, DLNSF8, or LNS16 at runtime. Use
+`lodec_format_t` selects LNS8, DLNS8, ADLNS8, LNSF8, DLNSF8, or LNS16 at runtime. Use
 `lodec_format_available()` to check build availability and
 `lodec_format_bytes()` to obtain the packed size.
 
@@ -32,6 +32,7 @@ enum _lodec_format
     LODEC_FORMAT_LNSF8 = 0x108,  /* identifier, not a bit width */
     LODEC_FORMAT_DLNSF8 = 0x208, /* identifier, not a bit width */
     LODEC_FORMAT_DLNS8 = 0x308,  /* identifier, not a bit width */
+    LODEC_FORMAT_ADLNS8 = 0x408, /* identifier, not a bit width */
 };
 
 typedef enum _lodec_format lodec_format_t;
@@ -42,11 +43,17 @@ typedef enum _lodec_format lodec_format_t;
 ```c
 bool lodec_format_available(lodec_format_t format);
 unsigned lodec_format_bytes(lodec_format_t format);
+len_t lodec_enc_bound(lodec_format_t format, len_t len);
 ```
 
 `lodec_format_available()` reports whether the corresponding CMake option was
 enabled in this build. `lodec_format_bytes()` returns one for every
-8-bit format, two for LNS16, and zero for an unavailable or unknown format.
+fixed-size 8-bit format, two for LNS16, and zero for ADLNS8, whose samples vary
+in size, or for an unavailable or unknown format.
+
+`lodec_enc_bound()` returns the destination size that `lodec_enc()` requires:
+exact for fixed-size formats and 12 bits per sample for ADLNS8. It returns `-1`
+when the format is unavailable or the size does not fit in `len_t`.
 
 ## Initialization
 
@@ -75,11 +82,14 @@ len_t lodec_enc(
 
 Encodes `len` PCM16 samples into canonical little-endian packed bytes. On
 success, the result is the number of bytes written. `arr` and `buf` must not
-overlap:
+overlap. For fixed-size formats:
 
 ```text
 encoded_bytes = len * lodec_format_bytes(format)
 ```
+
+ADLNS8 usually writes less than `lodec_enc_bound()`; pass the returned size to
+`lodec_dec()`.
 
 The function returns `-1` when:
 
@@ -88,9 +98,10 @@ The function returns `-1` when:
 - `channels` is zero or `len` is not a multiple of it;
 - a required pointer is null;
 - the size calculation would overflow `len_t`;
-- the destination is too small.
+- the destination is smaller than `lodec_enc_bound()`;
+- `channels` exceeds `ADLNS8_MAX_CHANNELS`, 64 by default, for ADLNS8.
 
-DLNS8 and DLNSF8 predict each sample from the previous one of the same channel and
+DLNS8, ADLNS8, and DLNSF8 predict each sample from the previous one of the same channel and
 restart the prediction on every call. Decode the output of one `lodec_enc()`
 call with exactly one `lodec_dec()` call and the same `channels`. The other
 formats convert samples independently and only validate `channels`.
@@ -114,7 +125,49 @@ the signed 16-bit range are saturated. `arr` and `buf` must not overlap. On
 success, the function returns the number of samples written.
 
 The function returns `-1` for invalid lengths or pointers, an uninitialized
-codec, a trailing partial packed sample or frame, or an undersized output array.
+codec, a trailing partial packed sample or frame, a
+malformed ADLNS8 data, or an undersized output array.
+
+## ADLNS8 blocks
+
+`src/block.h` splits audio into self-contained
+[blocks](../concepts/packed-lns.md#adlns8-blocks), for example one per UDP
+packet. Call `lodec_init(LODEC_FORMAT_ADLNS8)` first.
+
+```c
+len_t lodec_block_enc(const work_t *restrict arr, len_t frames, unsigned channels,
+                      uint32_t first_frame, uint8_t *restrict buf, len_t size, len_t *written);
+bool lodec_block_info(const uint8_t *buf, len_t buflen, block_info_t *info);
+len_t lodec_block_dec(work_t *restrict arr, len_t arrlen, const uint8_t *restrict buf, len_t buflen,
+                      block_info_t *info);
+```
+
+`lodec_block_enc()` encodes as many of the given frames as fit in `size` bytes,
+stores the block size in `written`, and returns the number of encoded frames:
+
+```c
+uint8_t block[LODEC_BLOCK_SIZE];
+len_t position = 0;
+while (position < frames)
+{
+    len_t written = 0;
+    const len_t count =
+        lodec_block_enc(&samples[(size_t)position * channels], frames - position, channels,
+                        (uint32_t)position, block, (len_t)sizeof(block), &written);
+    if (0 > count)
+    {
+        return -1;
+    }
+
+    /* Send written bytes of the block. */
+    position += count;
+}
+```
+
+`lodec_block_info()` reads the header, which gives the output size needed by
+`lodec_block_dec()`, and the channel mode. `lodec_block_enc()` chooses the mode
+itself. `lodec_block_dec()` returns the number of decoded frames. A block
+must be passed with its exact size.
 
 ## Minimal flow
 

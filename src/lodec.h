@@ -28,6 +28,13 @@ typedef enum _lodec_format
      * same block rule applies as for `LODEC_FORMAT_DLNSF8`.
      */
     LODEC_FORMAT_DLNS8 = 0x308,
+
+    /**
+     * Integer differential LNS with 8-bit codes that grow to 12 bits for large
+     * prediction errors. The same block rule applies as for
+     * `LODEC_FORMAT_DLNSF8`.
+     */
+    LODEC_FORMAT_ADLNS8 = 0x408,
 } lodec_format_t;
 
 /**
@@ -42,9 +49,31 @@ bool lodec_format_available(lodec_format_t format);
  * Return the serialized size of one sample in a packed format.
  *
  * @param format Packed LNS format.
- * @return Bytes per packed sample, or zero when @p format is unavailable.
+ * @return Bytes per packed sample, or zero when @p format is unavailable or its
+ * samples vary in size.
  */
 unsigned lodec_format_bytes(lodec_format_t format);
+
+/**
+ * Return the destination size required by lodec_enc().
+ *
+ * It is exact for fixed-size formats and the worst case for
+ * `LODEC_FORMAT_ADLNS8`.
+ *
+ * @param format Packed LNS format.
+ * @param len Number of samples to encode.
+ * @return Required bytes, or -1 when @p format is unavailable, @p len is
+ * negative, or the size does not fit in `len_t`.
+ */
+len_t lodec_enc_bound(lodec_format_t format, len_t len);
+
+/**
+ * Check whether lodec_init() has succeeded for a format.
+ *
+ * @param format Packed LNS format.
+ * @return true when @p format is ready for encoding and decoding.
+ */
+bool lodec_format_initialized(lodec_format_t format);
 
 /**
  * Encode signed PCM samples using a runtime-selected packed LNS format.
@@ -57,7 +86,7 @@ unsigned lodec_format_bytes(lodec_format_t format);
  * @param arr Input PCM sample array that does not overlap @p buf.
  * @param len Number of samples in @p arr, a multiple of @p channels.
  * @param buf Destination byte buffer that does not overlap @p arr.
- * @param buflen Capacity of @p buf in bytes.
+ * @param buflen Capacity of @p buf in bytes, at least lodec_enc_bound().
  * @param verbose Whether to print each sample conversion.
  * @return Number of encoded bytes, or -1 for invalid arguments, an
  * uninitialized codec, integer overflow, or insufficient destination space.

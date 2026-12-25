@@ -79,6 +79,13 @@ jobs:
           samples/gs-16b-1c-48000hz-01s.wav
           "$RUNNER_TEMP/lodec-output-debug-dlns8.wav"
 
+      - name: Run Debug ADLNS8
+        run: >
+          ./build/Debug/lodec
+          --format ad8
+          samples/gs-16b-1c-48000hz-01s.wav
+          "$RUNNER_TEMP/lodec-output-debug-adlns8.wav"
+
       - name: Run Release LNS16
         run: >
           ./build/Release/lodec
@@ -113,3 +120,10 @@ jobs:
           --format d8
           samples/gs-16b-1c-48000hz-01s.wav
           "$RUNNER_TEMP/lodec-output-release-dlns8.wav"
+
+      - name: Run Release ADLNS8
+        run: >
+          ./build/Release/lodec
+          --format ad8
+          samples/gs-16b-1c-48000hz-01s.wav
+          "$RUNNER_TEMP/lodec-output-release-adlns8.wav"

@@ -11,7 +11,7 @@ conversion API and libsndfile I/O.
 ## Lifecycle
 
 ```text
-parse --format 8|d8|f8|df8|16
+parse --format 8|d8|ad8|f8|df8|16
     │
     ├─ reject a format not included in this build
     │
@@ -38,6 +38,9 @@ wav_write()
     └─ write the reconstructed audio with input metadata
 ```
 
+For `ad8` with a nonzero block size, `lodec_block_enc()` and `lodec_block_dec()`
+replace the two bulk calls and run once per block.
+
 Errors from initialization, I/O, buffer sizing, encoding, and decoding cause
 the command to fail. The driver frees its working buffers on every cleanup
 path.
@@ -61,10 +64,10 @@ observable per-sample side effect.
 
 The current flow has no:
 
-- frames or blocks;
+- blocks, except in ADLNS8;
 - persisted compressed file;
-- joint coding of channels;
-- prediction (except in the DLNS8 and DLNSF8 formats) or transform stage;
+- joint coding of channels, except in ADLNS8 blocks;
+- prediction (except in the differential formats) or transform stage;
 - entropy coding;
 - bitrate control;
 - streaming state;

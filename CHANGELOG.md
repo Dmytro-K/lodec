@@ -41,9 +41,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LNSF8_OFFSET` for evaluating a `log(1 + |x|/c)` scale; disabled by default.
 - DLNS8 format (`--format d8`): bit-exact integer implementation of the default
   DLNSF8 with a 96-byte constant table and no run-time initialization.
+- Experimental ADLNS8 format (`--format ad8`): integer differential coding with
+  base `1 + 2^-4`, no duplicate levels, and 8-bit codes that grow to 12 bits.
+- Self-contained ADLNS8 blocks with an 8-byte header (`src/block.h`) and the
+  `--block-size` option, 1400 bytes by default.
+- Joint stereo in ADLNS8 blocks: the mean as ADLNS8 and the difference as 4-bit
+  logarithmic codes with an adaptive scale, chosen automatically for each block.
+- `ADLNS8_MAX_CHANNELS` option; 1 gives a smaller mono-only build.
+- `lodec_enc_bound()` for sizing the lodec_enc() destination.
 - Experimental differential DLNSF8 format (`--format df8`): LNSF8 coding of the
   difference from a leaky prediction of the previous reconstructed sample.
-- Runtime `--format 8|d8|f8|df8|16` CLI selection from one executable.
+- Runtime `--format 8|d8|ad8|f8|df8|16` CLI selection from one executable.
 - CI coverage for all formats in the Debug and Release executables.
 
 ## [0.0.1]
