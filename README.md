@@ -176,3 +176,12 @@ the production build with:
 pnpm build
 pnpm serve
 ```
+
+## License
+
+The source code is available under the [BSD 2-Clause License](LICENSE).
+
+The audio files in [`samples/`](samples/README.md) are not part of it. They are
+modified versions of "Galway" by Kevin MacLeod
+([incompetech.com](https://incompetech.com)), licensed under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
