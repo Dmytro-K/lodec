@@ -176,10 +176,10 @@ CLI concerns so it can be exercised directly; `main.c` should stay a thin driver
 Only the commands below work today. There is no test suite or ctest wiring, so
 validation currently means a clean, warning-free build and a successful run.
 
-- **Configure:** `cmake -S . -B ~/_build/lodec-copilot`
-- **Build:** `cmake --build ~/_build/lodec-copilot` (add `--parallel` to use all cores)
-- **Run:** `~/_build/lodec-copilot/lodec`
-- **Full check:** `cmake -S . -B ~/_build/lodec-copilot && cmake --build ~/_build/lodec-copilot --parallel && ~/_build/lodec-copilot/lodec`
+- **Configure:** `cmake -S . -B build/Debug`
+- **Build:** `cmake --build build/Debug` (add `--parallel` to use all cores)
+- **Run:** `build/Debug/lodec`
+- **Full check:** `cmake -S . -B build/Debug && cmake --build build/Debug --parallel && build/Debug/lodec`
 - Default build type is **Debug** (adds `-ggdb3`). **Release**
   (`-DCMAKE_BUILD_TYPE=Release`) is aggressive and host-specific:
   `-O3 -march=native -mtune=native -ftree-vectorize -funroll-loops -flto`
@@ -193,7 +193,7 @@ validation currently means a clean, warning-free build and a successful run.
   particular — silent sample-type narrowing matters a lot in a codec. Consider
   tightening the flag set (`-pedantic`, `-Wformat=2`, `-Werror`) as the codebase
   matures.
-- Do **not** run `ctest` or reference a test directory — none exist. `~/_build/lodec-copilot/lodec`
+- Do **not** run `ctest` or reference a test directory — none exist. `build/Debug/lodec`
   is the current smoke test. As the codec takes shape, add a harness (e.g. CTest
   via `enable_testing()` / `add_test`) with round-trip and reference-vector
   checks — future work, not existing infrastructure.

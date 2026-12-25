@@ -165,8 +165,8 @@ if [[ "${failed}" == "true" ]]; then
     cat >&2 <<'EOF_MSG'
 Apply formatting, re-stage the files, and try again.
 
-If you have a configured CMake build directory, you can use:
-  cmake --build <build-dir> --target format-changed-files-apply
+To format all sources, run:
+  clang-format --style=file -i src/*.[ch]
 EOF_MSG
     exit 1
 fi
