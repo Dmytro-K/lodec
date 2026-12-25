@@ -16,6 +16,8 @@ implementation is included:
 | LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | `(1 + 2^-12)^(13/10)` |
 | LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | `1 + 2^-3 = 9/8` |
 | LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | same as LNS8 (`LNSF8_BASE`) |
+| DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | `1 + 2^-3 = 9/8` (fixed) |
+| DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | `1 + 2^-3 = 9/8` (`DLNSF8_BASE`) |
 
 One bit stores the sign. Stored exponent zero is reserved for linear zero; all
 other codes store the unbiased exponent plus one. LNS16 uses 15 exponent bits;
@@ -26,12 +28,35 @@ LNS8 layout but calls the double-precision `log()` and `exp()` for every sample
 instead of using LUTs. `LNSF8_BASE` accepts any double greater than one, for
 example `-DCMAKE_C_FLAGS=-DLNSF8_BASE=1.086`.
 
+`LNSF8_OFFSET` (default `0`, disabled) sets `c` in `log(1 + |x|/c)`, making the
+scale nearly linear below `c`. The base is not adjusted automatically; to use
+all 127 codes, also set `LNSF8_BASE` to `(1 + 32768/c)^(1/127)`, for example
+`-DCMAKE_C_FLAGS="-DLNSF8_OFFSET=256 -DLNSF8_BASE=1.039"`.
+
+DLNSF8 is an experimental differential variant, also using double-precision
+math. It packs the difference between each sample and a prediction,
+`y - round(y / 16)`, where `y` is the previous *reconstructed* sample:
+
+- samples of a channel depend on each other, so one encoded block must be decoded whole and
+  the conversion loop cannot be vectorized;
+- each interleaved channel is predicted separately, so `lodec_enc()` and
+  `lodec_dec()` need the same channel count;
+- `DLNSF8_BASE` can be lowered for finer steps, but below about `1.092` the
+  largest sample-to-sample jumps are clamped.
+
+DLNS8 is the integer implementation of DLNSF8. It has one constant table of 24
+32-bit entries (96 bytes), every fourth power of 9/8; the powers between them
+are computed as `x + (x >> 3)`. With the default DLNSF8 settings both formats
+produce identical bytes and samples.
+
 Disable an unused implementation for a smaller binary:
 
 ```sh
 cmake -S . -B build/lns16-only \
   -DLODEC_ENABLE_LNS8=OFF \
+  -DLODEC_ENABLE_DLNS8=OFF \
   -DLODEC_ENABLE_LNSF8=OFF \
+  -DLODEC_ENABLE_DLNSF8=OFF \
   -DLODEC_ENABLE_LNS16=ON
 cmake --build build/lns16-only --parallel
 ```
@@ -42,7 +67,7 @@ LNS16 have separate encode and direct-decode LUTs. Each format uses a
 gather-friendly 32-bit encode LUT for all 32769 PCM16 magnitudes, about 128 KiB
 per enabled format. The LNS16 direct-decode LUT costs another 128 KiB. These
 tables let GCC and Clang auto-vectorize the non-verbose bulk conversion loops.
-Both table sets are linked by default; disabling a CMake option removes that
+The LNS8 and LNS16 table sets are linked by default; disabling a CMake option removes that
 implementation and its tables.
 
 Packed samples are serialized in little-endian order. The raw byte buffer has
@@ -93,7 +118,9 @@ cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/Debug --parallel
 ./build/Debug/lodec --format 16 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format d8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format f8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format df8 INPUT.wav OUTPUT.wav
 ```
 
 ## Documentation

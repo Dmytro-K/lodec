@@ -23,14 +23,15 @@ version, sample rate, channel count, or format identifier.
 
 - LNS16 and LNS8 sample representations
 - LNSF8, a reference LNS8 converter using double-precision `log()`/`exp()`
+- DLNS8, an integer differential format with a 96-byte table
+- DLNSF8, an experimental differential variant of LNSF8
 - per-format lookup-table generation during `lodec_init(format)`
 - per-sample PCM-to-LNS and LNS-to-PCM conversion
 - canonical little-endian serialization of packed samples
 - a command-line round trip from an input audio file to an output audio file,
   using libsndfile for I/O
-- independent CMake options for including LNS8, LNSF8, and LNS16, with all
-  enabled by default
-- runtime format selection through `--format 8|f8|16`
+- independent CMake options for every format, with all enabled by default
+- runtime format selection through `--format 8|d8|f8|df8|16`
 
 ## Current data flow
 

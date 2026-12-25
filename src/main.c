@@ -12,7 +12,7 @@
  *
  * @param option Parsed getopt-plus option state.
  * @param format Receives the selected packed LNS format.
- * @return true when the option occurs exactly once with value `8`, `f8`, or `16`.
+ * @return true when the option occurs exactly once with value `8`, `d8`, `f8`, `df8`, or `16`.
  */
 static bool parse_format(const arg_t *option, lodec_format_t *format)
 {
@@ -27,9 +27,21 @@ static bool parse_format(const arg_t *option, lodec_format_t *format)
         return true;
     }
 
+    if (0 == strcmp("d8", option->arg->head))
+    {
+        *format = LODEC_FORMAT_DLNS8;
+        return true;
+    }
+
     if (0 == strcmp("f8", option->arg->head))
     {
         *format = LODEC_FORMAT_LNSF8;
+        return true;
+    }
+
+    if (0 == strcmp("df8", option->arg->head))
+    {
+        *format = LODEC_FORMAT_DLNSF8;
         return true;
     }
 
@@ -58,6 +70,12 @@ static const char *format_name(lodec_format_t format)
         case LODEC_FORMAT_LNSF8:
             return "LNSF8";
 
+        case LODEC_FORMAT_DLNSF8:
+            return "DLNSF8";
+
+        case LODEC_FORMAT_DLNS8:
+            return "DLNS8";
+
         case LODEC_FORMAT_LNS16:
             return "LNS16";
     }
@@ -77,7 +95,11 @@ int main(int argc, char *argv[])
 {
     arg_t options[] = {
         {{"verbose", no_argument, NULL, 0}, "Print every sample conversion", 0, "v", NULL},
-        {{"format", required_argument, NULL, 0}, "Packed LNS format: 8, f8, or 16", 0, "f:", NULL},
+        {{"format", required_argument, NULL, 0},
+         "Packed LNS format: 8, d8, f8, df8, or 16",
+         0,
+         "f:",
+         NULL},
         {{0, 0, 0, 0}, NULL, 0, 0, NULL},
     };
 
@@ -94,7 +116,7 @@ int main(int argc, char *argv[])
     lodec_format_t format = LODEC_FORMAT_LNS16;
     if (false == parse_format(&options[1], &format))
     {
-        fprintf(stderr, "--format must be specified exactly once as 8, f8, or 16\n");
+        fprintf(stderr, "--format must be specified exactly once as 8, d8, f8, df8, or 16\n");
         args_print_usage(argv[0], options, posargs_names);
         args_cleanup(options);
         return EXIT_FAILURE;
@@ -147,7 +169,8 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    const len_t enc_len = lodec_enc(format, samples, size, buf, (len_t)buflen, verbose);
+    const unsigned channels = (unsigned)info.channels;
+    const len_t enc_len = lodec_enc(format, channels, samples, size, buf, (len_t)buflen, verbose);
     if (0 > enc_len)
     {
         fprintf(stderr, "Failed to encode input samples\n");
@@ -162,7 +185,7 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    const len_t dec_len = lodec_dec(format, out, size, buf, enc_len, verbose);
+    const len_t dec_len = lodec_dec(format, channels, out, size, buf, enc_len, verbose);
     if (0 > dec_len)
     {
         fprintf(stderr, "Failed to decode packed samples\n");

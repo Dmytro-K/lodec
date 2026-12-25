@@ -11,7 +11,7 @@ conversion API and libsndfile I/O.
 ## Lifecycle
 
 ```text
-parse --format 8|f8|16
+parse --format 8|d8|f8|df8|16
     │
     ├─ reject a format not included in this build
     │
@@ -23,12 +23,12 @@ wav_read()
     │
     ├─ libsndfile converts the entire input to interleaved PCM16
     │
-lodec_enc(format, ...)
+lodec_enc(format, channels, ...)
     │
     ├─ dispatch once to a format-specific bulk encoder
     ├─ gather packed magnitudes and serialize canonical bytes
     │
-lodec_dec(format, ...)
+lodec_dec(format, channels, ...)
     │
     ├─ dispatch once to a format-specific bulk decoder
     ├─ gather magnitudes, apply sign, and saturate to PCM16
@@ -52,7 +52,7 @@ The non-verbose conversion functions use compiler-auto-vectorizable bulk loops
 and do not allocate. Each format has separate static table storage, initialized
 by `lodec_init(format)`. The 32-bit encode magnitude LUT costs about 128 KiB per
 enabled format; the LNS16 decode LUT costs another 128 KiB. A default build
-contains both implementations, while the CLI initializes only the selected one.
+contains all implementations, while the CLI initializes only the selected one.
 
 Verbose mode uses a scalar path because printing every conversion is an
 observable per-sample side effect.
@@ -63,8 +63,8 @@ The current flow has no:
 
 - frames or blocks;
 - persisted compressed file;
-- channel-aware coding;
-- prediction or transform stage;
+- joint coding of channels;
+- prediction (except in the DLNS8 and DLNSF8 formats) or transform stage;
 - entropy coding;
 - bitrate control;
 - streaming state;

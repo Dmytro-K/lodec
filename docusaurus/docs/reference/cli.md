@@ -8,7 +8,7 @@ description: Current lodec command-line usage and behavior.
 ## Synopsis
 
 ```text
-lodec --format 8|f8|16 [--verbose] INPUT OUTPUT
+lodec --format 8|d8|f8|df8|16 [--verbose] INPUT OUTPUT
 ```
 
 `--format`, `INPUT`, and `OUTPUT` are required.
@@ -24,13 +24,13 @@ lodec --format 8|f8|16 [--verbose] INPUT OUTPUT
 
 Enables per-sample conversion output.
 
-### `--format 8|f8|16`
+### `--format 8|d8|f8|df8|16`
 
 Selects the packed LNS implementation for this invocation. The command fails
 when the option is missing, repeated, has any other value, or requests an
 implementation disabled at CMake configure time.
 
-The short forms are `-v` and `-f 8|f8|16`.
+The short forms are `-v` and `-f 8|d8|f8|df8|16`.
 
 The selected format controls the lookup tables, the converter, and the packed
 buffer size. It does not change the PCM sample type read from or written to the
@@ -39,7 +39,8 @@ audio files.
 ## Input and output
 
 libsndfile handles file parsing and writing. Input audio is converted to
-interleaved signed PCM16 working samples. The output uses the metadata and file
+interleaved signed PCM16 working samples. Mono and multichannel files are
+supported. The output uses the metadata and file
 format information obtained from the input.
 
 The executable does not write the packed LNS bytes to `OUTPUT`; it writes the

@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `lodec_enc()` and `lodec_dec()` take the number of interleaved channels, so
+  that DLNSF8 can predict every channel separately. Buffers that do not hold
+  whole frames are rejected.
 - Moved per-format availability and exponent-base settings to
-  `src/lodec_config.h`; LNS8 and LNS16 are both enabled by default and can be
+  `src/lodec_config.h`; all formats are enabled by default and can be
   disabled independently with CMake options.
 - Changed the LNS16 dyadic base shift to 12 and applied a default `13/10`
   anchor power, giving an effective maximum magnitude of about 32797 without
@@ -26,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - LNS16 decode reconstructed the fractional exponent with a linear
   `1 + x` approximation across the whole interval instead of `b^x`. Decode now
   uses a direct exponent LUT with one rounding operation.
+- Writing stereo and other multichannel WAV files read past the sample buffer
+  and failed, because the interleaved sample count was passed as a frame count.
 
 ### Added
 
@@ -33,8 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Selectable LNS8 format with exponent base `1 + 2^-3 = 9/8`.
 - LNSF8 reference format (`--format f8`): the LNS8 layout converted with
   double-precision `log()`/`exp()` and a freely configurable `LNSF8_BASE`.
-- Runtime `--format 8|16` CLI selection from one executable.
-- CI coverage for both formats in the Debug and Release executables.
+- `LNSF8_OFFSET` for evaluating a `log(1 + |x|/c)` scale; disabled by default.
+- DLNS8 format (`--format d8`): bit-exact integer implementation of the default
+  DLNSF8 with a 96-byte constant table and no run-time initialization.
+- Experimental differential DLNSF8 format (`--format df8`): LNSF8 coding of the
+  difference from a leaky prediction of the previous reconstructed sample.
+- Runtime `--format 8|d8|f8|df8|16` CLI selection from one executable.
+- CI coverage for all formats in the Debug and Release executables.
 
 ## [0.0.1]
 

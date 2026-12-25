@@ -17,7 +17,8 @@
  * the double-precision `log()` and `exp()` library functions instead of LUTs.
  * It exists to evaluate the format itself, not to be fast.
  *
- * @return true on success, or false when `LNSF8_BASE` is not greater than one.
+ * @return true on success, or false when `LNSF8_BASE` is not greater than one
+ * or `LNSF8_OFFSET` is negative.
  */
 bool lnsf8_init(void);
 

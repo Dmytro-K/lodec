@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "dlns8.h"
+#include "dlnsf8.h"
 #include "lns16.h"
 #include "lns8.h"
 #include "lnsf8.h"
@@ -17,6 +19,11 @@ static bool lns8_initialized = false;
 #if LODEC_ENABLE_LNSF8 || defined(DOXYGEN)
 /** Whether the LNSF8 converter initialized successfully. */
 static bool lnsf8_initialized = false;
+#endif
+
+#if LODEC_ENABLE_DLNSF8 || defined(DOXYGEN)
+/** Whether the DLNSF8 converter initialized successfully. */
+static bool dlnsf8_initialized = false;
 #endif
 
 #if LODEC_ENABLE_LNS16 || defined(DOXYGEN)
@@ -48,6 +55,17 @@ static bool format_initialized(lodec_format_t format)
             return false;
 #endif
 
+        case LODEC_FORMAT_DLNSF8:
+#if LODEC_ENABLE_DLNSF8
+            return dlnsf8_initialized;
+#else
+            return false;
+#endif
+
+        case LODEC_FORMAT_DLNS8:
+            /* Its only table is constant. */
+            return 0 != LODEC_ENABLE_DLNS8;
+
         case LODEC_FORMAT_LNS16:
 #if LODEC_ENABLE_LNS16
             return lns16_initialized;
@@ -67,7 +85,7 @@ static bool format_initialized(lodec_format_t format)
  * @return Packed sample widened to `uint32_t`, or zero for an unavailable
  * format.
  */
-static inline uint32_t from_linear(lodec_format_t format, work_t value)
+static inline uint32_t from_linear(lodec_format_t format, [[maybe_unused]] work_t value)
 {
     switch (format)
     {
@@ -84,6 +102,11 @@ static inline uint32_t from_linear(lodec_format_t format, work_t value)
 #else
             return 0u;
 #endif
+
+        case LODEC_FORMAT_DLNS8:
+        case LODEC_FORMAT_DLNSF8:
+            /* Stateful: only converted in bulk. */
+            return 0u;
 
         case LODEC_FORMAT_LNS16:
 #if LODEC_ENABLE_LNS16
@@ -104,7 +127,7 @@ static inline uint32_t from_linear(lodec_format_t format, work_t value)
  * @return Reconstructed signed linear value, or zero for an unavailable
  * format.
  */
-static inline int32_t to_linear(lodec_format_t format, uint32_t value)
+static inline int32_t to_linear(lodec_format_t format, [[maybe_unused]] uint32_t value)
 {
     switch (format)
     {
@@ -121,6 +144,11 @@ static inline int32_t to_linear(lodec_format_t format, uint32_t value)
 #else
             return 0;
 #endif
+
+        case LODEC_FORMAT_DLNS8:
+        case LODEC_FORMAT_DLNSF8:
+            /* Stateful: only converted in bulk. */
+            return 0;
 
         case LODEC_FORMAT_LNS16:
 #if LODEC_ENABLE_LNS16
@@ -169,6 +197,73 @@ static inline uint32_t load_little_endian(const uint8_t *source, unsigned bytes)
     return value;
 }
 
+/**
+ * Print one verbose encoder conversion.
+ *
+ * @param sample Input PCM sample.
+ * @param encoded Packed sample widened to `uint32_t`.
+ */
+static void print_encoded(int32_t sample, uint32_t encoded)
+{
+    printf("in: %-6" PRId32 " out: %-6" PRIu32 "\n", sample, encoded);
+}
+
+/**
+ * Print one verbose decoder conversion.
+ *
+ * @param encoded Packed sample widened to `uint32_t`.
+ * @param decoded Reconstructed PCM sample.
+ */
+static void print_decoded(uint32_t encoded, int32_t decoded)
+{
+    printf("in: %-6" PRIu32 " out: %-6" PRId32 "\n", encoded, decoded);
+}
+
+#if LODEC_ENABLE_DLNS8 || LODEC_ENABLE_DLNSF8 || defined(DOXYGEN)
+/**
+ * Print every conversion of a block encoded to one-byte samples.
+ *
+ * @param arr Input PCM samples.
+ * @param buf Packed samples.
+ * @param len Number of samples.
+ */
+static void print_encoded_bytes(const work_t *arr, const uint8_t *buf, len_t len)
+{
+    for (len_t i = 0; i < len; ++i)
+    {
+        print_encoded(arr[i], buf[i]);
+    }
+}
+
+/**
+ * Print every conversion of a block decoded from one-byte samples.
+ *
+ * @param arr Reconstructed PCM samples.
+ * @param buf Packed samples.
+ * @param len Number of samples.
+ */
+static void print_decoded_bytes(const work_t *arr, const uint8_t *buf, len_t len)
+{
+    for (len_t i = 0; i < len; ++i)
+    {
+        print_decoded(buf[i], arr[i]);
+    }
+}
+#endif
+
+/**
+ * Check whether samples of a format depend on previous samples.
+ *
+ * Such formats have no per-sample conversion and always run in bulk.
+ *
+ * @param format Packed LNS format.
+ * @return true for the differential formats.
+ */
+static bool format_is_stateful(lodec_format_t format)
+{
+    return (LODEC_FORMAT_DLNS8 == format) || (LODEC_FORMAT_DLNSF8 == format);
+}
+
 bool lodec_format_available(lodec_format_t format)
 {
     switch (format)
@@ -178,6 +273,12 @@ bool lodec_format_available(lodec_format_t format)
 
         case LODEC_FORMAT_LNSF8:
             return 0 != LODEC_ENABLE_LNSF8;
+
+        case LODEC_FORMAT_DLNSF8:
+            return 0 != LODEC_ENABLE_DLNSF8;
+
+        case LODEC_FORMAT_DLNS8:
+            return 0 != LODEC_ENABLE_DLNS8;
 
         case LODEC_FORMAT_LNS16:
             return 0 != LODEC_ENABLE_LNS16;
@@ -201,6 +302,12 @@ unsigned lodec_format_bytes(lodec_format_t format)
         case LODEC_FORMAT_LNSF8:
             return LODEC_LNS8_BYTES;
 
+        case LODEC_FORMAT_DLNSF8:
+            return LODEC_LNS8_BYTES;
+
+        case LODEC_FORMAT_DLNS8:
+            return LODEC_LNS8_BYTES;
+
         case LODEC_FORMAT_LNS16:
             return LODEC_LNS16_BYTES;
     }
@@ -208,11 +315,16 @@ unsigned lodec_format_bytes(lodec_format_t format)
     return 0u;
 }
 
-len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
+len_t lodec_enc(lodec_format_t format, unsigned channels, const work_t *restrict arr, len_t len,
                 uint8_t *restrict buf, len_t buflen, bool verbose)
 {
     const unsigned bytes = lodec_format_bytes(format);
     if ((false == format_initialized(format)) || (0u == bytes) || (0 > len) || (0 > buflen))
+    {
+        return -1;
+    }
+
+    if ((0u == channels) || (0u != ((size_t)len % channels)))
     {
         return -1;
     }
@@ -233,7 +345,7 @@ len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
         return -1;
     }
 
-    if (false == verbose)
+    if ((false == verbose) || format_is_stateful(format))
     {
         switch (format)
         {
@@ -248,6 +360,30 @@ len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
             case LODEC_FORMAT_LNSF8:
 #if LODEC_ENABLE_LNSF8
                 lnsf8_encode(arr, buf, len);
+                return required;
+#else
+                return -1;
+#endif
+
+            case LODEC_FORMAT_DLNS8:
+#if LODEC_ENABLE_DLNS8
+                dlns8_encode(arr, buf, len, channels);
+                if (verbose)
+                {
+                    print_encoded_bytes(arr, buf, len);
+                }
+                return required;
+#else
+                return -1;
+#endif
+
+            case LODEC_FORMAT_DLNSF8:
+#if LODEC_ENABLE_DLNSF8
+                dlnsf8_encode(arr, buf, len, channels);
+                if (verbose)
+                {
+                    print_encoded_bytes(arr, buf, len);
+                }
                 return required;
 #else
                 return -1;
@@ -271,13 +407,13 @@ len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
         const size_t offset = (size_t)i * (size_t)bytes;
         store_little_endian(&buf[offset], encoded, bytes);
 
-        printf("in: %-6" PRId32 " out: %-6" PRIu32 "\n", (int32_t)arr[i], encoded);
+        print_encoded(arr[i], encoded);
     }
 
     return required;
 }
 
-len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
+len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, len_t arrlen,
                 const uint8_t *restrict buf, len_t buflen, bool verbose)
 {
     const unsigned bytes = lodec_format_bytes(format);
@@ -297,12 +433,17 @@ len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
         return -1;
     }
 
+    if ((0u == channels) || (0u != ((size_t)len % channels)))
+    {
+        return -1;
+    }
+
     if ((0 < len) && ((NULL == arr) || (NULL == buf)))
     {
         return -1;
     }
 
-    if (false == verbose)
+    if ((false == verbose) || format_is_stateful(format))
     {
         switch (format)
         {
@@ -317,6 +458,30 @@ len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
             case LODEC_FORMAT_LNSF8:
 #if LODEC_ENABLE_LNSF8
                 lnsf8_decode(arr, buf, len);
+                return len;
+#else
+                return -1;
+#endif
+
+            case LODEC_FORMAT_DLNS8:
+#if LODEC_ENABLE_DLNS8
+                dlns8_decode(arr, buf, len, channels);
+                if (verbose)
+                {
+                    print_decoded_bytes(arr, buf, len);
+                }
+                return len;
+#else
+                return -1;
+#endif
+
+            case LODEC_FORMAT_DLNSF8:
+#if LODEC_ENABLE_DLNSF8
+                dlnsf8_decode(arr, buf, len, channels);
+                if (verbose)
+                {
+                    print_decoded_bytes(arr, buf, len);
+                }
                 return len;
 #else
                 return -1;
@@ -351,7 +516,7 @@ len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
 
         arr[i] = (work_t)decoded;
 
-        printf("in: %-6" PRIu32 " out: %-6" PRId32 "\n", encoded, decoded);
+        print_decoded(encoded, decoded);
     }
 
     return len;
@@ -376,6 +541,17 @@ bool lodec_init(lodec_format_t format)
 #else
             return false;
 #endif
+
+        case LODEC_FORMAT_DLNSF8:
+#if LODEC_ENABLE_DLNSF8
+            dlnsf8_initialized = dlnsf8_init();
+            return dlnsf8_initialized;
+#else
+            return false;
+#endif
+
+        case LODEC_FORMAT_DLNS8:
+            return 0 != LODEC_ENABLE_DLNS8;
 
         case LODEC_FORMAT_LNS16:
 #if LODEC_ENABLE_LNS16

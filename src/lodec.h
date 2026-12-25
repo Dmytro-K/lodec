@@ -16,6 +16,18 @@ typedef enum _lodec_format
 
     /** LNS8 layout converted with double `log()`/`exp()`; not a bit width. */
     LODEC_FORMAT_LNSF8 = 0x108,
+
+    /**
+     * Experimental differential LNSF8. Every sample depends on the previous
+     * ones of its channel, so each lodec_enc() output must be decoded by one lodec_dec() call.
+     */
+    LODEC_FORMAT_DLNSF8 = 0x208,
+
+    /**
+     * Integer DLNSF8 with the fixed base 9/8 and a small constant table. The
+     * same block rule applies as for `LODEC_FORMAT_DLNSF8`.
+     */
+    LODEC_FORMAT_DLNS8 = 0x308,
 } lodec_format_t;
 
 /**
@@ -41,15 +53,16 @@ unsigned lodec_format_bytes(lodec_format_t format);
  * succeed for the same @p format before this function is called.
  *
  * @param format Packed LNS format.
+ * @param channels Number of interleaved channels, at least one.
  * @param arr Input PCM sample array that does not overlap @p buf.
- * @param len Number of samples in @p arr.
+ * @param len Number of samples in @p arr, a multiple of @p channels.
  * @param buf Destination byte buffer that does not overlap @p arr.
  * @param buflen Capacity of @p buf in bytes.
  * @param verbose Whether to print each sample conversion.
  * @return Number of encoded bytes, or -1 for invalid arguments, an
  * uninitialized codec, integer overflow, or insufficient destination space.
  */
-len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
+len_t lodec_enc(lodec_format_t format, unsigned channels, const work_t *restrict arr, len_t len,
                 uint8_t *restrict buf, len_t buflen, bool verbose);
 
 /**
@@ -60,6 +73,7 @@ len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
  * is rejected.
  *
  * @param format Packed LNS format.
+ * @param channels Channel count used for encoding, at least one.
  * @param arr Destination PCM sample array that does not overlap @p buf.
  * @param arrlen Capacity of @p arr in samples.
  * @param buf Source buffer that does not overlap @p arr and contains
@@ -70,7 +84,7 @@ len_t lodec_enc(lodec_format_t format, const work_t *restrict arr, len_t len,
  * uninitialized codec, malformed byte length, or insufficient destination
  * space.
  */
-len_t lodec_dec(lodec_format_t format, work_t *restrict arr, len_t arrlen,
+len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, len_t arrlen,
                 const uint8_t *restrict buf, len_t buflen, bool verbose);
 
 /**

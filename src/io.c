@@ -55,8 +55,8 @@ work_t *wav_read(const char *file, len_t *size, SF_INFO *info)
 
 bool wav_write(const char *file, work_t *work_samples, len_t len, SF_INFO *info)
 {
-    /* sf_open() resets info.frames to 0 in SFM_WRITE mode, so frame_count
-     * (captured before this call) is the only reliable frame total. */
+    /* sf_open() resets info.frames to 0 in SFM_WRITE mode, so len is the only
+     * reliable total. It counts interleaved samples of all channels, not frames. */
     SNDFILE *out_file = sf_open(file, SFM_WRITE, info);
     if (NULL == out_file)
     {
@@ -64,8 +64,8 @@ bool wav_write(const char *file, work_t *work_samples, len_t len, SF_INFO *info)
         return false;
     }
 
-    const sf_count_t frames_written = sf_writef_short(out_file, work_samples, len);
-    if (frames_written != len)
+    const sf_count_t samples_written = sf_write_short(out_file, work_samples, len);
+    if (samples_written != len)
     {
         fprintf(stderr, "Short write to '%s': %s\n", file, sf_strerror(out_file));
         sf_close(out_file);
