@@ -132,6 +132,10 @@ if(LODEC_ENABLE_LNS16)
     set(LODEC_ENABLE_LNS16_VALUE 1)
 endif()
 
+if(LODEC_ENABLE_LNS8 OR LODEC_ENABLE_LNS16)
+    list(APPEND SRCS src/lns_math.c)
+endif()
+
 set(HDRS
     src/adlns8.h
     src/base.h
@@ -142,6 +146,7 @@ set(HDRS
     src/io.h
     src/lns16.h
     src/lns8.h
+    src/lns_math.h
     src/lnsf8.h
     src/lodec.h
     src/lodec_config.h

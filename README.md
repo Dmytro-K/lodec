@@ -7,8 +7,9 @@ bitstream, encoder, or decoder.
 
 ## Packed LNS configuration
 
-All formats are built by default. Their exponent-base parameters live in
-[`src/lodec_config.h`](src/lodec_config.h), while CMake controls whether each
+All formats are built by default. The integer formats have fixed exponent bases;
+the bases of the double-precision ones live in
+[`src/lodec_config.h`](src/lodec_config.h). CMake controls whether each
 implementation is included:
 
 | Format | CLI selector | CMake option | Effective exponent base |
@@ -16,8 +17,8 @@ implementation is included:
 | LNS16 | `--format 16` | `LODEC_ENABLE_LNS16` | `(1 + 2^-12)^(13/10)` |
 | LNS8 | `--format 8` | `LODEC_ENABLE_LNS8` | `1 + 2^-3 = 9/8` |
 | LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | same as LNS8 (`LNSF8_BASE`) |
-| DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | `1 + 2^-3 = 9/8` (fixed) |
-| ADLNS8 (experimental) | `--format ad8` | `LODEC_ENABLE_ADLNS8` | `1 + 2^-4 = 17/16` (`ADLNS8_BASE_SHIFT`) |
+| DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | `1 + 2^-3 = 9/8` |
+| ADLNS8 (experimental) | `--format ad8` | `LODEC_ENABLE_ADLNS8` | `1 + 2^-4 = 17/16` |
 | DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | `1 + 2^-3 = 9/8` (`DLNSF8_BASE`) |
 
 One bit stores the sign. Stored exponent zero is reserved for linear zero; all
@@ -52,10 +53,8 @@ produce identical bytes and samples.
 
 ADLNS8 is an experimental integer variant with finer levels and variable-length
 codes: 8 bits per sample, or 12 bits for a large prediction error. It uses a
-108-byte table. `ADLNS8_BASE_SHIFT` accepts 3 through 6, for example
-`-DCMAKE_C_FLAGS=-DADLNS8_BASE_SHIFT=5u`; larger values improve quality and
-produce more 12-bit codes. The CLI prints the resulting bits per sample. Because
-the size varies, samples cannot be addressed directly.
+108-byte constant table, and its base is fixed. The CLI prints the resulting bits
+per sample. Because the size varies, samples cannot be addressed directly.
 
 ADLNS8 audio is split into self-contained blocks of at most 1400 bytes, so that
 each fits in one UDP packet without jumbo frames. Blocks can be decoded in any
@@ -85,19 +84,16 @@ cmake -S . -B build/lns16-only \
 cmake --build build/lns16-only --parallel
 ```
 
-Changing a format's base shift regenerates every dependent LUT during
-`lodec_init()`; no other source constant needs to be synchronized. LNS8 and
-LNS16 have separate encode and direct-decode LUTs. Each format uses a
-gather-friendly 32-bit encode LUT for all 32769 PCM16 magnitudes, about 128 KiB
-per enabled format. The LNS16 direct-decode LUT costs another 128 KiB. These
-tables let GCC and Clang auto-vectorize the non-verbose bulk conversion loops.
-The LNS8 and LNS16 table sets are linked by default; disabling a CMake option removes that
-implementation and its tables.
+LNS8 and LNS16 share two constant tables, 516 bytes together: `log2` and `2^x`
+with linear interpolation. The tables do not depend on the base: each format
+only has two constant multipliers. `tools/make_tables.py` generates the tables
+and multipliers of LNS8, LNS16, and ADLNS8.
 
 Packed samples are serialized in little-endian order. The raw byte buffer has
 no header, format version, width, or base identifier, so encoder and decoder
-must explicitly select the same format. Runtime-generated LUTs also depend on
-the platform math library and are not yet guaranteed bit-exact across systems.
+must explicitly select the same format. LNS8, LNS16, DLNS8, and ADLNS8 use only
+integers and constants, so their results do not depend on the platform math
+library or compiler flags. LNSF8 and DLNSF8 have no such guarantee.
 
 The input and output buffers passed to `lodec_enc()` or `lodec_dec()` must not
 overlap. The non-verbose path dispatches the runtime format once and uses a
@@ -107,9 +103,8 @@ sample is printed.
 ## LNS16 base range
 
 With the literal dyadic base `1 + 2^-12`, the largest LNS16 exponent represents
-only about `2976.60`. That cannot cover signed 16-bit PCM. The default therefore
-keeps `LNS16_BASE_SHIFT=12` as the inexpensive dyadic anchor and applies a
-rational power:
+only about `2976.60`. That cannot cover signed 16-bit PCM. LNS16 therefore
+applies a rational power to it:
 
 ```text
 b16 = (1 + 2^-12)^(13/10) = 1.0003173944347437...
@@ -117,9 +112,7 @@ b16^32766 = 32797.12...
 ```
 
 This covers `1 << 15` while preserving zero extra arithmetic in the per-sample
-path: the rational power is folded into the LUT values once at initialization.
-Setting both power macros to `1` selects the literal anchor, with the range
-limitation above.
+path: the rational power is folded into the constant multipliers.
 
 For an exact `32768` endpoint, the required power is:
 

@@ -34,37 +34,10 @@
 #endif
 
 /**
- * Binary shift of the dyadic anchor used by the LNS16 exponent base.
- *
- * The anchor is `1 + 2^-LNS16_BASE_SHIFT`. The effective base also applies the
- * rational power configured below.
- */
-#ifndef LNS16_BASE_SHIFT
-#define LNS16_BASE_SHIFT 12u
-#endif
-
-/** Numerator of the rational power applied to the LNS16 dyadic anchor. */
-#ifndef LNS16_BASE_POWER_NUMERATOR
-#define LNS16_BASE_POWER_NUMERATOR 13u
-#endif
-
-/** Denominator of the rational power applied to the LNS16 dyadic anchor. */
-#ifndef LNS16_BASE_POWER_DENOMINATOR
-#define LNS16_BASE_POWER_DENOMINATOR 10u
-#endif
-
-/**
- * Binary shift defining the LNS8 exponent base as `1 + 2^-LNS8_BASE_SHIFT`.
- */
-#ifndef LNS8_BASE_SHIFT
-#define LNS8_BASE_SHIFT 3u
-#endif
-
-/**
  * LNSF8 exponent base: any double greater than one. Defaults to the LNS8 base.
  */
 #ifndef LNSF8_BASE
-#define LNSF8_BASE (1.0 + (1.0 / (double)(1u << LNS8_BASE_SHIFT)))
+#define LNSF8_BASE (1.0 + (1.0 / (1 << 3)))
 #endif
 
 /**
@@ -90,15 +63,6 @@
 /** The DLNS8 predictor is `1 - 2^-DLNS8_PREDICTOR_SHIFT` of the last sample. */
 #ifndef DLNS8_PREDICTOR_SHIFT
 #define DLNS8_PREDICTOR_SHIFT 4
-#endif
-
-/**
- * Binary shift defining the ADLNS8 base as `1 + 2^-ADLNS8_BASE_SHIFT`.
- *
- * Larger shifts give finer levels and more 12-bit codes.
- */
-#ifndef ADLNS8_BASE_SHIFT
-#define ADLNS8_BASE_SHIFT 4u
 #endif
 
 /**
@@ -170,28 +134,8 @@
 #error "At least one LNS format must be enabled"
 #endif
 
-#if (1u > LNS16_BASE_SHIFT) || (30u < LNS16_BASE_SHIFT)
-#error "LNS16_BASE_SHIFT must be in the range 1 through 30"
-#endif
-
-#if (LNS16_BASE_POWER_NUMERATOR <= 0)
-#error "LNS16_BASE_POWER_NUMERATOR must be positive"
-#endif
-
-#if (LNS16_BASE_POWER_DENOMINATOR <= 0)
-#error "LNS16_BASE_POWER_DENOMINATOR must be positive"
-#endif
-
-#if (1u > LNS8_BASE_SHIFT) || (30u < LNS8_BASE_SHIFT)
-#error "LNS8_BASE_SHIFT must be in the range 1 through 30"
-#endif
-
 #if (1 > DLNS8_PREDICTOR_SHIFT) || (15 < DLNS8_PREDICTOR_SHIFT)
 #error "DLNS8_PREDICTOR_SHIFT must be in the range 1 through 15"
-#endif
-
-#if (3u > ADLNS8_BASE_SHIFT) || (6u < ADLNS8_BASE_SHIFT)
-#error "ADLNS8_BASE_SHIFT must be in the range 3 through 6"
 #endif
 
 #if (1 > ADLNS8_MAX_CHANNELS) || (64 < ADLNS8_MAX_CHANNELS)

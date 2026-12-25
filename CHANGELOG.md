@@ -20,15 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adding per-sample floating-point work.
 - Serialized packed samples explicitly in little-endian byte order and reject
   invalid, overflowing, or partial-buffer lengths.
-- Restructured non-verbose conversion into format-specialized bulk loops and
-  gather-friendly magnitude LUTs so GCC and Clang can auto-vectorize the hot
-  path. Input and output buffers are now explicitly non-overlapping.
+- Restructured non-verbose conversion into format-specialized bulk loops. Input
+  and output buffers are now explicitly non-overlapping.
+- Replaced the LNS8 and LNS16 lookup tables, about 131 and 258 KiB, with two
+  shared constant tables of 516 bytes. Conversion takes about 2 ns per sample
+  instead of 0.4 ns.
+- Fixed the bases of LNS8 and LNS16 and made their multipliers constant. The
+  `LNS8_BASE_SHIFT`, `LNS16_BASE_SHIFT`, and `LNS16_BASE_POWER_*` macros are
+  gone, and these formats no longer use floating-point math.
 
 ### Fixed
 
 - LNS16 decode reconstructed the fractional exponent with a linear
-  `1 + x` approximation across the whole interval instead of `b^x`. Decode now
-  uses a direct exponent LUT with one rounding operation.
+  `1 + x` approximation across the whole interval instead of `b^x`.
+- LNS16 encode rounded the mantissa to 8 bits and missed the nearest exponent by
+  up to 7. The signal-to-noise ratio of the sample rises from 61.5 to 80.4 dB.
 - Writing stereo and other multichannel WAV files read past the sample buffer
   and failed, because the interleaved sample count was passed as a frame count.
 

@@ -19,8 +19,8 @@ at runtime.
 | DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | 1 | 1 bit | 7 bits | `DLNSF8_BASE`, `1 + 2^-3 = 9/8` |
 
 LNSF8 is a reference converter with the LNS8 layout. It evaluates
-double-precision `log()` and `exp()` for every sample, so the encoding and
-decoding tables described below apply only to LNS8 and LNS16. Use it to test the
+double-precision `log()` and `exp()` for every sample, so the tables
+described below apply only to LNS8 and LNS16. Use it to test the
 format, including arbitrary bases, without lookup-table error.
 
 A positive `LNSF8_OFFSET` replaces the logarithm of `|x|` with
@@ -69,35 +69,27 @@ platform.
 
 ## Variable-length ADLNS8
 
-ADLNS8 uses the same prediction with a finer base, `1 + 2^-k`, where `k` is
-`ADLNS8_BASE_SHIFT` (3 through 6, 4 by default). It numbers only distinct
-magnitudes:
+ADLNS8 uses the same prediction with a finer fixed base, `1 + 2^-4 = 17/16`. It
+numbers only distinct magnitudes:
 
 ```text
-level(n) = n                              for n <= 2^k
-level(n) = 2^k * (1 + 2^-k)^(n - 2^k)     for n >  2^k
+level(n) = n                         for n <= 16
+level(n) = 16 * (17/16)^(n - 16)     for n >  16
 ```
 
 The encoder picks the nearest level. A code starts with a sign bit and seven
 more bits. Their largest values are prefixes, each followed by four extra bits:
 
 ```text
-n <  direct:  sign | n                                    8 bits
-n >= direct:  sign | direct + (n - direct) / 16           12 bits
-              then (n - direct) % 16
+n <  125:  sign | n                              8 bits
+n >= 125:  sign | 125 + (n - 125) / 16           12 bits
+           then (n - 125) % 16
 ```
 
-| `k` | Direct levels | Largest 8-bit magnitude | Table |
-| ---: | ---: | ---: | ---: |
-| 4 | 125 | 11160 | 108 bytes |
-| 5 | 116 | 411 | 208 bytes |
-| 6 | 100 | 110 | 412 bytes |
-
-With `k = 3` every code takes 8 bits. Codes are packed as 4-bit units, the low
+The largest magnitude with an 8-bit code is 11160. Codes are packed as 4-bit units, the low
 half of each byte first, and an odd block ends with a zero unit. The table holds
-every eighth logarithmic level, including the ones below `2^k` used by joint
-stereo, and is generated with integers by
-`lodec_init()`; the levels between them are computed as `x + (x >> k)`.
+every eighth logarithmic level, including the ones below 16 used by joint stereo,
+in 108 constant bytes; the levels between them are computed as `x + (x >> 4)`.
 
 Samples have no fixed position in the data, and a corrupted code can shift the
 boundaries of all codes after it. The decoder rejects data with unknown levels,
@@ -112,7 +104,7 @@ All multi-byte fields are little-endian.
 | Bytes | Content |
 | --- | --- |
 | 0 | bits 4-7: layout version, 1; bits 0-3: channel mode, 0 for separate channels, 1 for joint stereo |
-| 1 | bits 6-7: `ADLNS8_BASE_SHIFT - 3`; bits 0-5: number of channels minus one |
+| 1 | bits 6-7: base, 1 for 17/16; bits 0-5: number of channels minus one |
 | 2-3 | number of frames |
 | 4-7 | position of the first frame in the stream, modulo 2^32 |
 | 8... | mode 0: first frame as PCM16, then ADLNS8 codes of the other frames |
@@ -147,13 +139,13 @@ sign in bit 3 and a number `c` from 0 through 7. Its magnitude is a pure power o
 the same base:
 
 ```text
-magnitude = round(2^k * (1 + 2^-k)^n)
-n         = 2^(k - 3) * (scale + 3 * c) - 3 * 2^(k - 2) * (k + 1)
+magnitude = round(16 * (17/16)^n)
+n         = 2 * (scale + 3 * c) - 60
 ```
 
 The exponent `n` may be negative, so small magnitudes stay logarithmic and the
-smallest one rounds to zero. Neighboring codes differ 1.44 times, about 3 dB, for
-`k = 4`. The encoder rounds the logarithm of the error to the nearest code.
+smallest one rounds to zero. Neighboring codes differ 1.44 times, about 3 dB.
+The encoder rounds the logarithm of the error to the nearest code.
 
 Eight codes cover only a part of the range, so `scale` follows the signal. After
 every code it changes as follows and is limited to 0 through 81:
@@ -171,8 +163,8 @@ default, unless its RMS error is at most half a PCM16 step. A quiet channel next
 to a loud one is the typical case.
 
 `ADLNS8_MAX_CHANNELS` limits the number of channels, 64 by default. With 1, joint
-stereo and the table entries below `2^k` are not built: the table takes 76, 136,
-or 244 bytes for `k` of 4, 5, or 6. Mono blocks stay the same, and blocks with
+stereo and the table entries below 16 are not built, and the table takes 76
+bytes. Mono blocks stay the same, and blocks with
 more channels are rejected.
 
 ## Zero and sign
@@ -191,35 +183,33 @@ This offset leaves exponent zero available for silence.
 
 ## Encoding
 
-During initialization, each format evaluates the logarithmic conversion for
-every possible PCM16 magnitude:
+LNS8 and LNS16 calculate the base-2 logarithm of a magnitude with integers:
 
-1. finds the magnitude's most significant set bit;
-2. normalizes the remaining mantissa;
-3. reads logarithmic contributions from generated lookup tables;
-4. rounds and clamps the exponent;
-5. stores the positive packed result in a 32-bit lookup entry.
+1. find the most significant set bit, which is the integer part;
+2. normalize the remaining bits to a fraction `x`;
+3. add `x` and the interpolated table value of `log2(1 + x) - x`;
+4. multiply by `1 / log2(base)`, round, and clamp the exponent.
 
-The non-verbose hot path then needs only magnitude/sign extraction, one
-gather-friendly lookup, sign insertion, and fixed-width byte stores. Keeping
-the LUT entries 32 bits wide costs about 128 KiB per format but allows GCC and
-Clang to auto-vectorize the bulk encoder on gather-capable targets.
-
-The logarithm tables use more fractional precision for LNS16 than for LNS8.
-The LNS8 and LNS16 table sets are present in a default build. Disabling a format's CMake
-option removes its implementation and table storage.
+The table has 129 entries of 16 bits. Its error is about 0.02 of an LNS16
+exponent step, so 137 of the 32768 magnitudes get a neighbor of the nearest
+exponent. LNS8 always gets the nearest one and matches LNSF8 with the default
+settings.
 
 ## Decoding
 
-Each possible stored exponent has a direct lookup-table entry containing its
-rounded linear magnitude, including a safe entry for stored exponent zero. The
-bulk decoder reads that value, applies the sign, and uses the asymmetric PCM16
-limits `+32767` and `-32768`.
+Decoding mirrors these steps:
 
-Tables for the selected format are generated with the platform math library
-during `lodec_init(format)`. Initializing one format does not initialize the
-other. Consequently, the project does not yet promise bit-exact results across
-platforms.
+1. multiply the exponent by `log2(base)`;
+2. calculate `2^x` of the fraction as `1 + x` minus the interpolated table value
+   of `x - (2^x - 1)`;
+3. shift by the integer part and round;
+4. apply the sign and the asymmetric PCM16 limits `+32767` and `-32768`.
+
+Both tables take 516 bytes, do not depend on the base, and are shared by the two
+formats. The multipliers `1 / log2(base)` and `log2(base)` are constants of
+each format. `tools/make_tables.py` generates all of them together with the
+ADLNS8 levels. The conversion uses only integers, so its results do not depend on
+the platform math library.
 
 ## Byte order and missing metadata
 
@@ -247,7 +237,7 @@ b16^32766 ≈ 32797.12
 ```
 
 The slight overshoot covers a magnitude of 32768. The rational power is folded
-into table generation, so it does not add arithmetic to each sample conversion.
+into the constant multipliers, so it does not add arithmetic to each sample conversion.
 
 The defaults live in `src/lodec_config.h`:
 
@@ -258,15 +248,10 @@ The defaults live in `src/lodec_config.h`:
 #define LODEC_ENABLE_LNSF8 1
 #define LODEC_ENABLE_DLNSF8 1
 #define LODEC_ENABLE_LNS16 1
-#define LNS16_BASE_SHIFT 12u
-#define LNS16_BASE_POWER_NUMERATOR 13u
-#define LNS16_BASE_POWER_DENOMINATOR 10u
-#define LNS8_BASE_SHIFT 3u
-#define LNSF8_BASE (1.0 + (1.0 / (double)(1u << LNS8_BASE_SHIFT)))
+#define LNSF8_BASE (1.0 + (1.0 / (1 << 3)))
 #define LNSF8_OFFSET 0.0
 #define DLNSF8_BASE (1.0 + (1.0 / (1 << 3)))
 #define DLNS8_PREDICTOR_SHIFT 4
-#define ADLNS8_BASE_SHIFT 4u
 #define ADLNS8_MAX_CHANNELS 64u
 #define ADLNS8_PREDICTOR_SHIFT DLNS8_PREDICTOR_SHIFT
 #define LODEC_BLOCK_SIZE 1400
@@ -275,5 +260,5 @@ The defaults live in `src/lodec_config.h`:
 ```
 
 The CMake options set the `LODEC_ENABLE_*` macros for normal
-project builds. The remaining macros define each format's layout and numerical
-base independently; changing the LNS16 base does not change LNS8.
+project builds. The bases of LNS8, LNS16, DLNS8, and ADLNS8 are fixed; use LNSF8
+and DLNSF8 to try other ones.

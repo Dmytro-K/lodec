@@ -27,7 +27,7 @@ version, sample rate, channel count, or format identifier.
 - ADLNS8, an experimental variant with 8-bit and 12-bit codes, split into
   self-contained blocks with optional joint stereo
 - DLNSF8, an experimental differential variant of LNSF8
-- per-format lookup-table generation during `lodec_init(format)`
+- small constant lookup tables
 - per-sample PCM-to-LNS and LNS-to-PCM conversion
 - canonical little-endian serialization of packed samples
 - a command-line round trip from an input audio file to an output audio file,
@@ -55,9 +55,9 @@ to the output file. The packed buffer does not carry a format identifier.
 
 ## Design direction
 
-The experiment prioritizes a compact steady-state conversion path. Logarithm
-and exponent tables are generated once during initialization; encoding and
-decoding then rely on integer operations and lookup-table reads.
+The experiment prioritizes a compact steady-state conversion path. The
+integer formats use small constant tables; encoding and decoding rely on integer
+operations and table reads.
 
 That foundation is intentionally smaller than a full codec. Framing, metadata,
 rate control, entropy coding, error resilience, reference vectors, and a stable

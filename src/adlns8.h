@@ -12,11 +12,6 @@
 #if LODEC_ENABLE_ADLNS8 || defined(DOXYGEN)
 
 /**
- * Generate the ADLNS8 level table with integer arithmetic.
- */
-void adlns8_init(void);
-
-/**
  * Encode a non-overlapping PCM sample array to a variable-length ADLNS8 block.
  *
  * Every sample takes 8 bits, or 12 bits for a large prediction error. The

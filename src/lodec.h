@@ -68,14 +68,6 @@ unsigned lodec_format_bytes(lodec_format_t format);
 len_t lodec_enc_bound(lodec_format_t format, len_t len);
 
 /**
- * Check whether lodec_init() has succeeded for a format.
- *
- * @param format Packed LNS format.
- * @return true when @p format is ready for encoding and decoding.
- */
-bool lodec_format_initialized(lodec_format_t format);
-
-/**
  * Encode signed PCM samples using a runtime-selected packed LNS format.
  *
  * Packed samples use canonical little-endian order. `lodec_init()` must
@@ -117,13 +109,13 @@ len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, 
                 const uint8_t *restrict buf, len_t buflen, bool verbose);
 
 /**
- * Initialize lookup tables for one runtime-selected LNS format.
+ * Prepare one runtime-selected LNS format.
  *
  * This function must be called before encoding or decoding.
  *
  * @param format Packed LNS format.
  * @return true after successful initialization, or false when @p format is not
- * built in or its configured base cannot be represented safely.
+ * built in or its configured base is invalid.
  */
 bool lodec_init(lodec_format_t format);
 

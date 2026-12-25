@@ -17,7 +17,7 @@ parse --format 8|d8|ad8|f8|df8|16
     │
 lodec_init(format)
     │
-    ├─ generate lookup tables for the CLI-selected format
+    ├─ prepare the CLI-selected format
     │
 wav_read()
     │
@@ -26,12 +26,12 @@ wav_read()
 lodec_enc(format, channels, ...)
     │
     ├─ dispatch once to a format-specific bulk encoder
-    ├─ gather packed magnitudes and serialize canonical bytes
+    ├─ convert magnitudes and serialize canonical bytes
     │
 lodec_dec(format, channels, ...)
     │
     ├─ dispatch once to a format-specific bulk decoder
-    ├─ gather magnitudes, apply sign, and saturate to PCM16
+    ├─ convert exponents, apply sign, and saturate to PCM16
     │
 wav_write()
     │
@@ -51,11 +51,10 @@ The current CLI reads the complete input and allocates complete packed and
 decoded buffers. This is useful for a small prototype but is not a real-time or
 streaming architecture.
 
-The non-verbose conversion functions use compiler-auto-vectorizable bulk loops
-and do not allocate. Each format has separate static table storage, initialized
-by `lodec_init(format)`. The 32-bit encode magnitude LUT costs about 128 KiB per
-enabled format; the LNS16 decode LUT costs another 128 KiB. A default build
-contains all implementations, while the CLI initializes only the selected one.
+The non-verbose conversion functions use bulk loops and do not allocate. All
+tables are constant: 516 bytes shared by LNS8 and LNS16, 96 for DLNS8, and 108
+for ADLNS8. `lodec_init(format)` only prepares the logarithm of the base for
+LNSF8 and DLNSF8.
 
 Verbose mode uses a scalar path because printing every conversion is an
 observable per-sample side effect.

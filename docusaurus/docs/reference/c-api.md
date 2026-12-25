@@ -61,9 +61,10 @@ when the format is unavailable or the size does not fit in `len_t`.
 bool lodec_init(lodec_format_t format);
 ```
 
-Call `lodec_init(format)` before encoding or decoding that format. It generates
-the corresponding lookup tables (LNSF8, DLNSF8, and DLNS8 have none) and returns `false` if the implementation is
-not built in or its base cannot be represented safely. Initialization is
+Call `lodec_init(format)` before encoding or decoding that format. It prepares
+the logarithm of the base for LNSF8 and DLNSF8; the other formats have only
+constants. It returns `false` if the implementation is not built in or its base is
+invalid. Initialization is
 tracked independently for each format.
 
 ## Encode
@@ -132,7 +133,7 @@ malformed ADLNS8 data, or an undersized output array.
 
 `src/block.h` splits audio into self-contained
 [blocks](../concepts/packed-lns.md#adlns8-blocks), for example one per UDP
-packet. Call `lodec_init(LODEC_FORMAT_ADLNS8)` first.
+packet. They need no initialization.
 
 ```c
 len_t lodec_block_enc(const work_t *restrict arr, len_t frames, unsigned channels,

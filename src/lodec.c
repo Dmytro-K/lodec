@@ -12,11 +12,6 @@
 #include "lns8.h"
 #include "lnsf8.h"
 
-#if LODEC_ENABLE_LNS8 || defined(DOXYGEN)
-/** Whether the LNS8 lookup tables initialized successfully. */
-static bool lns8_initialized = false;
-#endif
-
 #if LODEC_ENABLE_LNSF8 || defined(DOXYGEN)
 /** Whether the LNSF8 converter initialized successfully. */
 static bool lnsf8_initialized = false;
@@ -27,26 +22,18 @@ static bool lnsf8_initialized = false;
 static bool dlnsf8_initialized = false;
 #endif
 
-#if LODEC_ENABLE_ADLNS8 || defined(DOXYGEN)
-/** Whether the ADLNS8 lookup table was initialized. */
-static bool adlns8_initialized = false;
-#endif
-
-#if LODEC_ENABLE_LNS16 || defined(DOXYGEN)
-/** Whether the LNS16 lookup tables initialized successfully. */
-static bool lns16_initialized = false;
-#endif
-
-bool lodec_format_initialized(lodec_format_t format)
+/**
+ * Check whether lodec_init() has succeeded for a format.
+ *
+ * @param format Packed LNS format.
+ * @return true when @p format is ready for encoding and decoding.
+ */
+static bool format_initialized(lodec_format_t format)
 {
     switch (format)
     {
         case LODEC_FORMAT_LNS8:
-#if LODEC_ENABLE_LNS8
-            return lns8_initialized;
-#else
-            return false;
-#endif
+            return 0 != LODEC_ENABLE_LNS8;
 
         case LODEC_FORMAT_LNSF8:
 #if LODEC_ENABLE_LNSF8
@@ -67,18 +54,11 @@ bool lodec_format_initialized(lodec_format_t format)
             return 0 != LODEC_ENABLE_DLNS8;
 
         case LODEC_FORMAT_ADLNS8:
-#if LODEC_ENABLE_ADLNS8
-            return adlns8_initialized;
-#else
-            return false;
-#endif
+            /* Its tables are constant. */
+            return 0 != LODEC_ENABLE_ADLNS8;
 
         case LODEC_FORMAT_LNS16:
-#if LODEC_ENABLE_LNS16
-            return lns16_initialized;
-#else
-            return false;
-#endif
+            return 0 != LODEC_ENABLE_LNS16;
     }
 
     return false;
@@ -379,7 +359,7 @@ len_t lodec_enc(lodec_format_t format, unsigned channels, const work_t *restrict
 {
     const unsigned bytes = lodec_format_bytes(format);
     const len_t required = lodec_enc_bound(format, len);
-    if ((false == lodec_format_initialized(format)) || (0 > required) || (required > buflen))
+    if ((false == format_initialized(format)) || (0 > required) || (required > buflen))
     {
         return -1;
     }
@@ -496,8 +476,7 @@ len_t lodec_enc(lodec_format_t format, unsigned channels, const work_t *restrict
 static len_t decode_adlns8(unsigned channels, work_t *restrict arr, len_t arrlen,
                            const uint8_t *restrict buf, len_t buflen, bool verbose)
 {
-    if ((false == adlns8_initialized) || (0u == channels) || (ADLNS8_MAX_CHANNELS < channels) ||
-        (0 > arrlen) || (0 > buflen))
+    if ((0u == channels) || (ADLNS8_MAX_CHANNELS < channels) || (0 > arrlen) || (0 > buflen))
     {
         return -1;
     }
@@ -528,8 +507,7 @@ len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, 
 #endif
 
     const unsigned bytes = lodec_format_bytes(format);
-    if ((false == lodec_format_initialized(format)) || (0u == bytes) || (0 > arrlen) ||
-        (0 > buflen))
+    if ((false == format_initialized(format)) || (0u == bytes) || (0 > arrlen) || (0 > buflen))
     {
         return -1;
     }
@@ -643,12 +621,7 @@ bool lodec_init(lodec_format_t format)
     switch (format)
     {
         case LODEC_FORMAT_LNS8:
-#if LODEC_ENABLE_LNS8
-            lns8_initialized = lns8_init();
-            return lns8_initialized;
-#else
-            return false;
-#endif
+            return 0 != LODEC_ENABLE_LNS8;
 
         case LODEC_FORMAT_LNSF8:
 #if LODEC_ENABLE_LNSF8
@@ -670,21 +643,10 @@ bool lodec_init(lodec_format_t format)
             return 0 != LODEC_ENABLE_DLNS8;
 
         case LODEC_FORMAT_ADLNS8:
-#if LODEC_ENABLE_ADLNS8
-            adlns8_init();
-            adlns8_initialized = true;
-            return true;
-#else
-            return false;
-#endif
+            return 0 != LODEC_ENABLE_ADLNS8;
 
         case LODEC_FORMAT_LNS16:
-#if LODEC_ENABLE_LNS16
-            lns16_initialized = lns16_init();
-            return lns16_initialized;
-#else
-            return false;
-#endif
+            return 0 != LODEC_ENABLE_LNS16;
     }
 
     return false;

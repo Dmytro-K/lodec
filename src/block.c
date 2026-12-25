@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #include "adlns8.h"
-#include "lodec.h"
+#include "lodec_config.h"
 
 #if LODEC_ENABLE_ADLNS8 || defined(DOXYGEN)
 
@@ -11,7 +11,7 @@
  * Block header, 8 bytes:
  *
  *   byte 0     bits 4-7: LODEC_BLOCK_VERSION, bits 0-3: channel mode
- *   byte 1     bits 6-7: ADLNS8_BASE_SHIFT - 3, bits 0-5: channels - 1
+ *   byte 1     bits 6-7: LODEC_BLOCK_BASE, bits 0-5: channels - 1
  *   bytes 2-3  number of frames, little-endian
  *   bytes 4-7  position of the first frame, little-endian
  *
@@ -22,16 +22,15 @@
 /** Version of the block layout. */
 #define LODEC_BLOCK_VERSION 1u
 
-/** Base shift field of the second header byte. */
-#define LODEC_BLOCK_SHIFT_FIELD (ADLNS8_BASE_SHIFT - 3u)
+/** Identifier of the ADLNS8 base 17/16, the only one defined so far. */
+#define LODEC_BLOCK_BASE 1u
 
 static_assert(31u >= LODEC_BLOCK_JOINT_SNR_BITS, "the energy ratio must be at most 2^31");
 
 len_t lodec_block_enc(const work_t *restrict arr, len_t frames, unsigned channels,
                       uint32_t first_frame, uint8_t *restrict buf, len_t size, len_t *written)
 {
-    if ((false == lodec_format_initialized(LODEC_FORMAT_ADLNS8)) || (NULL == arr) ||
-        (NULL == buf) || (NULL == written))
+    if ((NULL == arr) || (NULL == buf) || (NULL == written))
     {
         return -1;
     }
@@ -70,7 +69,7 @@ len_t lodec_block_enc(const work_t *restrict arr, len_t frames, unsigned channel
     }
 
     buf[0] = (uint8_t)((LODEC_BLOCK_VERSION << 4u) | (unsigned)mode);
-    buf[1] = (uint8_t)((LODEC_BLOCK_SHIFT_FIELD << 6u) | (channels - 1u));
+    buf[1] = (uint8_t)((LODEC_BLOCK_BASE << 6u) | (channels - 1u));
     buf[2] = (uint8_t)count;
     buf[3] = (uint8_t)(count >> 8u);
     for (unsigned byte = 0u; byte < 4u; ++byte)
@@ -93,7 +92,7 @@ bool lodec_block_info(const uint8_t *buf, len_t buflen, block_info_t *info)
     const unsigned mode = buf[0] & 0xfu;
     const unsigned channels = (buf[1] & 0x3fu) + 1u;
     if ((LODEC_BLOCK_VERSION != ((unsigned)buf[0] >> 4u)) ||
-        (LODEC_BLOCK_SHIFT_FIELD != ((unsigned)buf[1] >> 6u)) || (0u == frames) ||
+        (LODEC_BLOCK_BASE != ((unsigned)buf[1] >> 6u)) || (0u == frames) ||
         (ADLNS8_MAX_CHANNELS < channels))
     {
         return false;
@@ -121,8 +120,8 @@ len_t lodec_block_dec(work_t *restrict arr, len_t arrlen, const uint8_t *restric
                       len_t buflen, block_info_t *info)
 {
     block_info_t header = {0};
-    if ((false == lodec_format_initialized(LODEC_FORMAT_ADLNS8)) || (NULL == arr) ||
-        (NULL == info) || (0 > arrlen) || (false == lodec_block_info(buf, buflen, &header)))
+    if ((NULL == arr) || (NULL == info) || (0 > arrlen) ||
+        (false == lodec_block_info(buf, buflen, &header)))
     {
         return -1;
     }

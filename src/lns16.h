@@ -11,14 +11,6 @@
 #if LODEC_ENABLE_LNS16 || defined(DOXYGEN)
 
 /**
- * Generate the lookup tables used by the LNS16 converter.
- *
- * @return true on success, or false if the configured base cannot be
- * represented safely by the lookup-table implementation.
- */
-bool lns16_init(void);
-
-/**
  * Convert a signed 16-bit linear sample to packed LNS16.
  *
  * @param value Signed linear PCM sample.
@@ -38,9 +30,6 @@ int32_t lns16_to_linear(lns16_t value);
 
 /**
  * Encode a non-overlapping PCM sample array to canonical LNS16 bytes.
- *
- * Lookup-table storage uses 32-bit entries so gather-capable compilers can
- * auto-vectorize this loop.
  *
  * @param arr Input PCM sample array.
  * @param buf Non-overlapping destination byte buffer.
