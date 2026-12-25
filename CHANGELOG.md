@@ -54,10 +54,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Joint stereo in ADLNS8 blocks: the mean as ADLNS8 and the difference as 4-bit
   logarithmic codes with an adaptive scale, chosen automatically for each block.
 - `ADLNS8_MAX_CHANNELS` option; 1 gives a smaller mono-only build.
+- Experimental ADLNS8-B32, ADLNS6-B32, and ADLNS5-B32 formats (`--format ad8-b32`,
+  `ad6-b32`, and `ad5-b32`): 8-bit, 6-bit, and 5-bit differential codes with a
+  common logarithmic scale for every 32 samples, in blocks of a constant 33, 25,
+  or 21 bytes.
+- Experimental ADLNS6-B16 format (`--format ad6-b16`): ADLNS6-B32 with 16 samples
+  per block, 13 bytes.
+- `lodec_format_block_samples()` for the number of samples encoded together.
 - `lodec_enc_bound()` for sizing the lodec_enc() destination.
 - Experimental differential DLNSF8 format (`--format df8`): LNSF8 coding of the
   difference from a leaky prediction of the previous reconstructed sample.
-- Runtime `--format 8|d8|ad8|f8|df8|16` CLI selection from one executable.
+- Runtime `--format 8|d8|ad8|ad8-b32|ad6-b32|ad6-b16|ad5-b32|f8|df8|16` CLI selection from one executable.
 - CI coverage for all formats in the Debug and Release executables.
 
 ## [0.0.1]

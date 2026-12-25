@@ -16,6 +16,10 @@ at runtime.
 | LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | 1 | 1 bit | 7 bits | `LNSF8_BASE`, by default the LNS8 base |
 | DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | 1 | 1 bit | 7 bits | `1 + 2^-3 = 9/8` |
 | ADLNS8 (experimental) | `--format ad8` | `LODEC_ENABLE_ADLNS8` | 1 or 1.5 | 1 bit | variable | `1 + 2^-4 = 17/16` |
+| ADLNS8-B32 (experimental) | `--format ad8-b32` | `LODEC_ENABLE_ADLNS_SCALED` | 33/32 | 1 bit | 7 bits | `1 + 2^-6 = 65/64` |
+| ADLNS6-B32 (experimental) | `--format ad6-b32` | `LODEC_ENABLE_ADLNS_SCALED` | 25/32 | 1 bit | 5 bits | `1 + 2^-4 = 17/16` |
+| ADLNS6-B16 (experimental) | `--format ad6-b16` | `LODEC_ENABLE_ADLNS_SCALED` | 13/16 | 1 bit | 5 bits | `1 + 2^-4 = 17/16` |
+| ADLNS5-B32 (experimental) | `--format ad5-b32` | `LODEC_ENABLE_ADLNS_SCALED` | 21/32 | 1 bit | 4 bits | `1 + 2^-3 = 9/8` |
 | DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | 1 | 1 bit | 7 bits | `DLNSF8_BASE`, `1 + 2^-3 = 9/8` |
 
 LNSF8 is a reference converter with the LNS8 layout. It evaluates
@@ -167,6 +171,44 @@ stereo and the table entries below 16 are not built, and the table takes 76
 bytes. Mono blocks stay the same, and blocks with
 more channels are rejected.
 
+## Scaled ADLNS
+
+These formats use the prediction of ADLNS8 with a constant shift of 4, but store
+the loudness separately. Every 32 samples of a channel, or 16 in ADLNS6-B16, form a
+block of a constant size:
+
+| Bytes | Content |
+| --- | --- |
+| 0 | scale, 0 through 12 |
+| 1... | 32 or 16 codes of 8, 6, or 5 bits, lowest bits first |
+
+A code is a sign in the highest bit and a level number of the prediction error:
+
+```text
+level(n) = n                            for n <= L
+level(n) = L * (1 + 1/L)^(n - L)        for n >  L
+error    = round(level(n) * 2^scale)
+```
+
+| Format | Block | L | Base | Largest level | Table |
+| --- | ---: | ---: | --- | ---: | ---: |
+| ADLNS8-B32 | 33 bytes | 64 | 65/64 | 170 | 126 bytes |
+| ADLNS6-B32 | 25 bytes | 16 | 17/16 | 39.7 | 30 bytes |
+| ADLNS6-B16 | 13 bytes | 16 | 17/16 | 39.7 | the same |
+| ADLNS5-B32 | 21 bytes | 8 | 9/8 | 18.2 | 14 bytes |
+
+The scale is a base-2 logarithm, so applying it is a shift. The encoder takes the
+smallest scale whose largest level reaches every prediction error of the block, so
+it needs one block of look-ahead. With scale 0, errors up to L are exact.
+
+Only the logarithmic levels need constant tables. Blocks of the channels
+alternate, and each channel is coded separately. There is no other header.
+
+The prediction continues from block to block. After a lost block, the error is
+multiplied by about 15/16 with every sample, so it fades within a few blocks,
+provided that the receiver knows which block is missing. The decoder rejects a
+scale above 12 and incomplete blocks.
+
 ## Zero and sign
 
 The most significant bit stores the sign. A stored exponent of zero represents
@@ -245,6 +287,7 @@ The defaults live in `src/lodec_config.h`:
 #define LODEC_ENABLE_LNS8 1
 #define LODEC_ENABLE_DLNS8 1
 #define LODEC_ENABLE_ADLNS8 1
+#define LODEC_ENABLE_ADLNS_SCALED 1
 #define LODEC_ENABLE_LNSF8 1
 #define LODEC_ENABLE_DLNSF8 1
 #define LODEC_ENABLE_LNS16 1
@@ -260,5 +303,5 @@ The defaults live in `src/lodec_config.h`:
 ```
 
 The CMake options set the `LODEC_ENABLE_*` macros for normal
-project builds. The bases of LNS8, LNS16, DLNS8, and ADLNS8 are fixed; use LNSF8
+project builds. The bases of the integer formats are fixed; use LNSF8
 and DLNSF8 to try other ones.

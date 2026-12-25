@@ -18,6 +18,11 @@
 #define LODEC_ENABLE_ADLNS8 1
 #endif
 
+/** Whether the scaled ADLNS implementation is included in the current build. */
+#ifndef LODEC_ENABLE_ADLNS_SCALED
+#define LODEC_ENABLE_ADLNS_SCALED 1
+#endif
+
 /** Whether the LNSF8 implementation is included in the current build. */
 #ifndef LODEC_ENABLE_LNSF8
 #define LODEC_ENABLE_LNSF8 1
@@ -117,6 +122,10 @@
 #error "LODEC_ENABLE_ADLNS8 must be 0 or 1"
 #endif
 
+#if (0 != LODEC_ENABLE_ADLNS_SCALED) && (1 != LODEC_ENABLE_ADLNS_SCALED)
+#error "LODEC_ENABLE_ADLNS_SCALED must be 0 or 1"
+#endif
+
 #if (0 != LODEC_ENABLE_LNSF8) && (1 != LODEC_ENABLE_LNSF8)
 #error "LODEC_ENABLE_LNSF8 must be 0 or 1"
 #endif
@@ -130,7 +139,8 @@
 #endif
 
 #if (0 == LODEC_ENABLE_LNS8) && (0 == LODEC_ENABLE_LNSF8) && (0 == LODEC_ENABLE_DLNSF8) &&        \
-    (0 == LODEC_ENABLE_DLNS8) && (0 == LODEC_ENABLE_ADLNS8) && (0 == LODEC_ENABLE_LNS16)
+    (0 == LODEC_ENABLE_DLNS8) && (0 == LODEC_ENABLE_ADLNS8) &&                                    \
+    (0 == LODEC_ENABLE_ADLNS_SCALED) && (0 == LODEC_ENABLE_LNS16)
 #error "At least one LNS format must be enabled"
 #endif
 

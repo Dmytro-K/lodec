@@ -14,12 +14,14 @@ option(LODEC_BUILD_DOCS "Enable the Doxygen documentation target" OFF)
 option(LODEC_ENABLE_LNS8 "Build the LNS8 implementation" ON)
 option(LODEC_ENABLE_DLNS8 "Build the integer differential DLNS8 implementation" ON)
 option(LODEC_ENABLE_ADLNS8 "Build the variable-length differential ADLNS8 implementation" ON)
+option(LODEC_ENABLE_ADLNS_SCALED "Build the block-scaled differential ADLNS implementation" ON)
 option(LODEC_ENABLE_LNSF8 "Build the LNSF8 (double log/exp) implementation" ON)
 option(LODEC_ENABLE_DLNSF8 "Build the experimental differential DLNSF8 implementation" ON)
 option(LODEC_ENABLE_LNS16 "Build the LNS16 implementation" ON)
 
 if(NOT LODEC_ENABLE_LNS8 AND NOT LODEC_ENABLE_LNSF8 AND NOT LODEC_ENABLE_DLNSF8
-        AND NOT LODEC_ENABLE_DLNS8 AND NOT LODEC_ENABLE_ADLNS8 AND NOT LODEC_ENABLE_LNS16)
+        AND NOT LODEC_ENABLE_DLNS8 AND NOT LODEC_ENABLE_ADLNS8 AND NOT LODEC_ENABLE_ADLNS_SCALED
+        AND NOT LODEC_ENABLE_LNS16)
     message(FATAL_ERROR "At least one LNS format must be enabled")
 endif()
 
@@ -114,6 +116,12 @@ if(LODEC_ENABLE_ADLNS8)
     set(LODEC_ENABLE_ADLNS8_VALUE 1)
 endif()
 
+set(LODEC_ENABLE_ADLNS_SCALED_VALUE 0)
+if(LODEC_ENABLE_ADLNS_SCALED)
+    list(APPEND SRCS src/adlns_scaled.c)
+    set(LODEC_ENABLE_ADLNS_SCALED_VALUE 1)
+endif()
+
 set(LODEC_ENABLE_LNSF8_VALUE 0)
 if(LODEC_ENABLE_LNSF8)
     list(APPEND SRCS src/lnsf8.c)
@@ -138,6 +146,7 @@ endif()
 
 set(HDRS
     src/adlns8.h
+    src/adlns_scaled.h
     src/base.h
     src/block.h
     src/dlns8.h
@@ -161,6 +170,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     LODEC_ENABLE_LNS8=${LODEC_ENABLE_LNS8_VALUE}
     LODEC_ENABLE_DLNS8=${LODEC_ENABLE_DLNS8_VALUE}
     LODEC_ENABLE_ADLNS8=${LODEC_ENABLE_ADLNS8_VALUE}
+    LODEC_ENABLE_ADLNS_SCALED=${LODEC_ENABLE_ADLNS_SCALED_VALUE}
     LODEC_ENABLE_LNSF8=${LODEC_ENABLE_LNSF8_VALUE}
     LODEC_ENABLE_DLNSF8=${LODEC_ENABLE_DLNSF8_VALUE}
     LODEC_ENABLE_LNS16=${LODEC_ENABLE_LNS16_VALUE}

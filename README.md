@@ -19,6 +19,10 @@ implementation is included:
 | LNSF8 | `--format f8` | `LODEC_ENABLE_LNSF8` | same as LNS8 (`LNSF8_BASE`) |
 | DLNS8 | `--format d8` | `LODEC_ENABLE_DLNS8` | `1 + 2^-3 = 9/8` |
 | ADLNS8 (experimental) | `--format ad8` | `LODEC_ENABLE_ADLNS8` | `1 + 2^-4 = 17/16` |
+| ADLNS8-B32 (experimental) | `--format ad8-b32` | `LODEC_ENABLE_ADLNS_SCALED` | `1 + 2^-6 = 65/64` |
+| ADLNS6-B32 (experimental) | `--format ad6-b32` | `LODEC_ENABLE_ADLNS_SCALED` | `1 + 2^-4 = 17/16` |
+| ADLNS6-B16 (experimental) | `--format ad6-b16` | `LODEC_ENABLE_ADLNS_SCALED` | `1 + 2^-4 = 17/16` |
+| ADLNS5-B32 (experimental) | `--format ad5-b32` | `LODEC_ENABLE_ADLNS_SCALED` | `1 + 2^-3 = 9/8` |
 | DLNSF8 (experimental) | `--format df8` | `LODEC_ENABLE_DLNSF8` | `1 + 2^-3 = 9/8` (`DLNSF8_BASE`) |
 
 One bit stores the sign. Stored exponent zero is reserved for linear zero; all
@@ -71,6 +75,14 @@ For a mono-only build, add `-DADLNS8_MAX_CHANNELS=1u` to the C flags. It leaves
 out joint stereo, shrinks the table to 76 bytes, and lowers the encoder stack
 usage. The mono data stays the same.
 
+ADLNS8-B32, ADLNS6-B32, and ADLNS5-B32 are experimental variants with 8-bit, 6-bit,
+and 5-bit codes. Every 32 samples of a channel form a block of a constant size, 33,
+25, or 21 bytes: one byte with a common scale and 32 codes. The scale is a base-2
+logarithm, so applying it is a shift. The three tables take 170 bytes together.
+ADLNS6-B16 is ADLNS6-B32 with 16 samples, 13 bytes, in a block. There are no
+packets or other headers, and `lodec_enc()` accepts only whole blocks; the CLI
+repeats the last frame to fill the final one.
+
 Disable an unused implementation for a smaller binary:
 
 ```sh
@@ -78,6 +90,7 @@ cmake -S . -B build/lns16-only \
   -DLODEC_ENABLE_LNS8=OFF \
   -DLODEC_ENABLE_DLNS8=OFF \
   -DLODEC_ENABLE_ADLNS8=OFF \
+  -DLODEC_ENABLE_ADLNS_SCALED=OFF \
   -DLODEC_ENABLE_LNSF8=OFF \
   -DLODEC_ENABLE_DLNSF8=OFF \
   -DLODEC_ENABLE_LNS16=ON
@@ -87,12 +100,12 @@ cmake --build build/lns16-only --parallel
 LNS8 and LNS16 share two constant tables, 516 bytes together: `log2` and `2^x`
 with linear interpolation. The tables do not depend on the base: each format
 only has two constant multipliers. `tools/make_tables.py` generates the tables
-and multipliers of LNS8, LNS16, and ADLNS8.
+and multipliers of LNS8, LNS16, ADLNS8, and scaled ADLNS.
 
 Packed samples are serialized in little-endian order. The raw byte buffer has
 no header, format version, width, or base identifier, so encoder and decoder
-must explicitly select the same format. LNS8, LNS16, DLNS8, and ADLNS8 use only
-integers and constants, so their results do not depend on the platform math
+must explicitly select the same format. LNS8, LNS16, DLNS8, and all
+ADLNS formats use only integers and constants, so their results do not depend on the platform math
 library or compiler flags. LNSF8 and DLNSF8 have no such guarantee.
 
 The input and output buffers passed to `lodec_enc()` or `lodec_dec()` must not
@@ -137,6 +150,10 @@ cmake --build build/Debug --parallel
 ./build/Debug/lodec --format 8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format d8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format ad8 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format ad8-b32 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format ad6-b32 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format ad6-b16 INPUT.wav OUTPUT.wav
+./build/Debug/lodec --format ad5-b32 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format f8 INPUT.wav OUTPUT.wav
 ./build/Debug/lodec --format df8 INPUT.wav OUTPUT.wav
 ```

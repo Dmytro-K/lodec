@@ -26,6 +26,8 @@ version, sample rate, channel count, or format identifier.
 - DLNS8, an integer differential format with a 96-byte table
 - ADLNS8, an experimental variant with 8-bit and 12-bit codes, split into
   self-contained blocks with optional joint stereo
+- ADLNS8-B32, ADLNS6-B32, ADLNS5-B32, and ADLNS6-B16, experimental variants with a
+  common scale for every 32 or 16 samples
 - DLNSF8, an experimental differential variant of LNSF8
 - small constant lookup tables
 - per-sample PCM-to-LNS and LNS-to-PCM conversion
@@ -33,7 +35,7 @@ version, sample rate, channel count, or format identifier.
 - a command-line round trip from an input audio file to an output audio file,
   using libsndfile for I/O
 - independent CMake options for every format, with all enabled by default
-- runtime format selection through `--format 8|d8|ad8|f8|df8|16`
+- runtime format selection through `--format 8|d8|ad8|ad8-b32|ad6-b32|ad6-b16|ad5-b32|f8|df8|16`
 
 ## Current data flow
 

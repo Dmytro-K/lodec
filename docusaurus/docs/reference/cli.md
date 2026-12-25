@@ -8,7 +8,7 @@ description: Current lodec command-line usage and behavior.
 ## Synopsis
 
 ```text
-lodec --format 8|d8|ad8|f8|df8|16 [--block-size BYTES] [--verbose] INPUT OUTPUT
+lodec --format 8|d8|ad8|ad8-b32|ad6-b32|ad6-b16|ad5-b32|f8|df8|16 [--block-size BYTES] [--verbose] INPUT OUTPUT
 ```
 
 `--format`, `INPUT`, and `OUTPUT` are required.
@@ -25,14 +25,15 @@ lodec --format 8|d8|ad8|f8|df8|16 [--block-size BYTES] [--verbose] INPUT OUTPUT
 Enables per-sample conversion output. For `ad8` with blocks, it prints the
 position, number of frames, size, and channel mode of every block instead.
 
-### `--format 8|d8|ad8|f8|df8|16`
+### `--format 8|d8|ad8|ad8-b32|ad6-b32|ad6-b16|ad5-b32|f8|df8|16`
 
 Selects the packed LNS implementation for this invocation. The command fails
 when the option is missing, repeated, has any other value, or requests an
 implementation disabled at CMake configure time.
 
 With `ad8`, the command also prints the average number of bits per sample,
-including block headers, and the number of joint stereo blocks.
+including block headers, and the number of joint stereo blocks. With `ad8-b32`,
+`ad6-b32`, and `ad5-b32`, the average is always 8.25, 6.25, and 5.25, and with `ad6-b16`, 6.5.
 
 ### `--block-size BYTES`
 
@@ -42,7 +43,7 @@ macro. With `0`, the whole input is one stream without blocks. The option is
 valid only with `--format ad8`, and the command fails when a block cannot hold
 one frame.
 
-The short forms are `-v`, `-b BYTES`, and `-f 8|d8|ad8|f8|df8|16`.
+The short forms are `-v`, `-b BYTES`, and `-f 8|d8|ad8|ad8-b32|ad6-b32|ad6-b16|ad5-b32|f8|df8|16`.
 
 The selected format controls the lookup tables, the converter, and the packed
 buffer size. It does not change the PCM sample type read from or written to the

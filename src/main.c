@@ -14,8 +14,8 @@
  *
  * @param option Parsed getopt-plus option state.
  * @param format Receives the selected packed LNS format.
- * @return true when the option occurs exactly once with value `8`, `d8`, `ad8`, `f8`, `df8`, or
- * `16`.
+ * @return true when the option occurs exactly once with value `8`, `d8`, `ad8`, `ad8-b32`,
+ * `ad6-b32`, `ad6-b16`, `ad5-b32`, `f8`, `df8`, or `16`.
  */
 static bool parse_format(const arg_t *option, lodec_format_t *format)
 {
@@ -39,6 +39,30 @@ static bool parse_format(const arg_t *option, lodec_format_t *format)
     if (0 == strcmp("ad8", option->arg->head))
     {
         *format = LODEC_FORMAT_ADLNS8;
+        return true;
+    }
+
+    if (0 == strcmp("ad8-b32", option->arg->head))
+    {
+        *format = LODEC_FORMAT_ADLNS8_B32;
+        return true;
+    }
+
+    if (0 == strcmp("ad6-b32", option->arg->head))
+    {
+        *format = LODEC_FORMAT_ADLNS6_B32;
+        return true;
+    }
+
+    if (0 == strcmp("ad6-b16", option->arg->head))
+    {
+        *format = LODEC_FORMAT_ADLNS6_B16;
+        return true;
+    }
+
+    if (0 == strcmp("ad5-b32", option->arg->head))
+    {
+        *format = LODEC_FORMAT_ADLNS5_B32;
         return true;
     }
 
@@ -87,6 +111,18 @@ static const char *format_name(lodec_format_t format)
 
         case LODEC_FORMAT_ADLNS8:
             return "ADLNS8";
+
+        case LODEC_FORMAT_ADLNS8_B32:
+            return "ADLNS8-B32";
+
+        case LODEC_FORMAT_ADLNS6_B32:
+            return "ADLNS6-B32";
+
+        case LODEC_FORMAT_ADLNS6_B16:
+            return "ADLNS6-B16";
+
+        case LODEC_FORMAT_ADLNS5_B32:
+            return "ADLNS5-B32";
 
         case LODEC_FORMAT_LNS16:
             return "LNS16";
@@ -204,6 +240,44 @@ static bool round_trip_blocks(const work_t *samples, len_t size, unsigned channe
 #endif
 
 /**
+ * Repeat the last frame until the samples fill whole blocks.
+ *
+ * @param samples Interleaved PCM samples, reallocated when they have to grow.
+ * @param size Number of samples of all channels.
+ * @param channels Number of interleaved channels.
+ * @param block_samples Number of samples of each channel in a block.
+ * @return New number of samples, or -1 on failure.
+ */
+static len_t pad_to_blocks(work_t **samples, len_t size, unsigned channels, unsigned block_samples)
+{
+    const size_t block = (size_t)channels * block_samples;
+    const size_t padded = (((size_t)size + block - 1u) / block) * block;
+    if ((size_t)size == padded)
+    {
+        return size;
+    }
+
+    if ((size_t)INT32_MAX < padded)
+    {
+        return -1;
+    }
+
+    work_t *grown = realloc(*samples, padded * sizeof(work_t));
+    if (NULL == grown)
+    {
+        return -1;
+    }
+
+    for (size_t i = (size_t)size; i < padded; ++i)
+    {
+        grown[i] = grown[i - channels];
+    }
+
+    *samples = grown;
+    return (len_t)padded;
+}
+
+/**
  * Run a selected LNS format as a WAV-file round-trip command-line tool.
  *
  * @param argc Number of command-line arguments.
@@ -216,7 +290,7 @@ int main(int argc, char *argv[])
     arg_t options[] = {
         {{"verbose", no_argument, NULL, 0}, "Print every sample conversion", 0, "v", NULL},
         {{"format", required_argument, NULL, 0},
-         "Packed LNS format: 8, d8, ad8, f8, df8, or 16",
+         "Packed LNS format: 8, d8, ad8, ad8-b32, ad6-b32, ad6-b16, ad5-b32, f8, df8, or 16",
          0,
          "f:",
          NULL},
@@ -241,7 +315,9 @@ int main(int argc, char *argv[])
     lodec_format_t format = LODEC_FORMAT_LNS16;
     if (false == parse_format(&options[1], &format))
     {
-        fprintf(stderr, "--format must be specified exactly once as 8, d8, ad8, f8, df8, or 16\n");
+        fprintf(stderr, "--format must be specified exactly once as 8, d8, ad8, ad8-b32, ad6-b32, "
+                        "ad6-b16, ad5-b32, "
+                        "f8, df8, or 16\n");
         args_print_usage(argv[0], options, posargs_names);
         args_cleanup(options);
         return EXIT_FAILURE;
@@ -289,6 +365,19 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
+    const unsigned channels = (unsigned)info.channels;
+    const len_t output_len = size;
+    const unsigned block_samples = lodec_format_block_samples(format);
+    if (1u < block_samples)
+    {
+        size = pad_to_blocks(&samples, size, channels, block_samples);
+        if (0 > size)
+        {
+            fprintf(stderr, "Failed to pad the input to whole blocks\n");
+            goto cleanup;
+        }
+    }
+
     const len_t buflen = lodec_enc_bound(format, size);
     if ((0 > buflen) || (SIZE_MAX / sizeof(work_t) < (size_t)size))
     {
@@ -303,8 +392,6 @@ int main(int argc, char *argv[])
         fprintf(stderr, "Failed to allocate decoded buffer\n");
         goto cleanup;
     }
-
-    const unsigned channels = (unsigned)info.channels;
 
 #if LODEC_ENABLE_ADLNS8
     if ((LODEC_FORMAT_ADLNS8 == format) && (ADLNS8_MAX_CHANNELS < channels))
@@ -339,19 +426,19 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    if ((LODEC_FORMAT_ADLNS8 == format) && (0 < size))
+    if ((0u == lodec_format_bytes(format)) && (0 < size))
     {
         printf("Encoded size: %.3f bits per sample\n", (8.0 * enc_len) / size);
     }
 
     const len_t dec_len = lodec_dec(format, channels, out, size, buf, enc_len, verbose);
-    if (0 > dec_len)
+    if (size != dec_len)
     {
         fprintf(stderr, "Failed to decode packed samples\n");
         goto cleanup;
     }
 
-    if (false == wav_write(output_path, out, dec_len, &info))
+    if (false == wav_write(output_path, out, output_len, &info))
     {
         goto cleanup;
     }

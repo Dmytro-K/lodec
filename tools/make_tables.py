@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the constant tables and multipliers of src/adlns8.c and src/lns*.c."""
+"""Print the constant tables and multipliers of src/adlns*.c and src/lns*.c."""
 
 import math
 
@@ -65,6 +65,19 @@ print("adlns8 level_lut, below 16:")
 print_rows(low_levels)
 print("adlns8 level_lut, from 16:")
 print_rows(high_levels)
+
+for name, linear, scale in (
+    ("level8_lut", 64, 1 << 8),
+    ("level6_lut", 16, 1 << 10),
+    ("level5_lut", 8, 1 << 10),
+):
+    print(f"adlns_scaled {name}:")
+    print_rows(
+        [
+            math.floor(linear * (1 + 1 / linear) ** n * scale + 0.5)
+            for n in range(1, linear)
+        ]
+    )
 
 for name, log2_base in (
     ("lns8", math.log2(9 / 8)),

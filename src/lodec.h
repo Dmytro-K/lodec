@@ -35,6 +35,22 @@ typedef enum _lodec_format
      * `LODEC_FORMAT_DLNSF8`.
      */
     LODEC_FORMAT_ADLNS8 = 0x408,
+
+    /**
+     * Integer differential LNS in blocks of 32 samples per channel: a scale byte
+     * and 5-bit codes, 21 bytes. Only whole blocks can be encoded. The same block
+     * rule applies as for `LODEC_FORMAT_DLNSF8`.
+     */
+    LODEC_FORMAT_ADLNS5_B32 = 0x505,
+
+    /** Like `LODEC_FORMAT_ADLNS5_B32` with 6-bit codes, 25 bytes per block. */
+    LODEC_FORMAT_ADLNS6_B32 = 0x506,
+
+    /** Like `LODEC_FORMAT_ADLNS5_B32` with 8-bit codes, 33 bytes per block. */
+    LODEC_FORMAT_ADLNS8_B32 = 0x508,
+
+    /** Like `LODEC_FORMAT_ADLNS6_B32` in blocks of 16 samples, 13 bytes per block. */
+    LODEC_FORMAT_ADLNS6_B16 = 0x606,
 } lodec_format_t;
 
 /**
@@ -50,9 +66,18 @@ bool lodec_format_available(lodec_format_t format);
  *
  * @param format Packed LNS format.
  * @return Bytes per packed sample, or zero when @p format is unavailable or its
- * samples vary in size.
+ * samples do not take a constant number of whole bytes.
  */
 unsigned lodec_format_bytes(lodec_format_t format);
+
+/**
+ * Return the number of samples of each channel that are always encoded together.
+ *
+ * @param format Packed LNS format.
+ * @return 32 or 16 for the scaled ADLNS formats, one for the other ones, or zero
+ * when @p format is unavailable.
+ */
+unsigned lodec_format_block_samples(lodec_format_t format);
 
 /**
  * Return the destination size required by lodec_enc().
@@ -61,9 +86,10 @@ unsigned lodec_format_bytes(lodec_format_t format);
  * `LODEC_FORMAT_ADLNS8`.
  *
  * @param format Packed LNS format.
- * @param len Number of samples to encode.
+ * @param len Number of samples to encode, a multiple of
+ * lodec_format_block_samples().
  * @return Required bytes, or -1 when @p format is unavailable, @p len is
- * negative, or the size does not fit in `len_t`.
+ * invalid, or the size does not fit in `len_t`.
  */
 len_t lodec_enc_bound(lodec_format_t format, len_t len);
 
@@ -76,7 +102,8 @@ len_t lodec_enc_bound(lodec_format_t format, len_t len);
  * @param format Packed LNS format.
  * @param channels Number of interleaved channels, at least one.
  * @param arr Input PCM sample array that does not overlap @p buf.
- * @param len Number of samples in @p arr, a multiple of @p channels.
+ * @param len Number of samples in @p arr, a multiple of @p channels times
+ * lodec_format_block_samples().
  * @param buf Destination byte buffer that does not overlap @p arr.
  * @param buflen Capacity of @p buf in bytes, at least lodec_enc_bound().
  * @param verbose Whether to print each sample conversion.

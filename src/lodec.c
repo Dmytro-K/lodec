@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "adlns8.h"
+#include "adlns_scaled.h"
 #include "dlns8.h"
 #include "dlnsf8.h"
 #include "lns16.h"
@@ -57,6 +58,12 @@ static bool format_initialized(lodec_format_t format)
             /* Its tables are constant. */
             return 0 != LODEC_ENABLE_ADLNS8;
 
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
+            return 0 != LODEC_ENABLE_ADLNS_SCALED;
+
         case LODEC_FORMAT_LNS16:
             return 0 != LODEC_ENABLE_LNS16;
     }
@@ -92,6 +99,10 @@ static inline uint32_t from_linear(lodec_format_t format, [[maybe_unused]] work_
 
         case LODEC_FORMAT_DLNS8:
         case LODEC_FORMAT_ADLNS8:
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
         case LODEC_FORMAT_DLNSF8:
             /* Stateful: only converted in bulk. */
             return 0u;
@@ -135,6 +146,10 @@ static inline int32_t to_linear(lodec_format_t format, [[maybe_unused]] uint32_t
 
         case LODEC_FORMAT_DLNS8:
         case LODEC_FORMAT_ADLNS8:
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
         case LODEC_FORMAT_DLNSF8:
             /* Stateful: only converted in bulk. */
             return 0;
@@ -251,8 +266,39 @@ static void print_decoded_bytes(const work_t *arr, const uint8_t *buf, len_t len
 static bool format_is_stateful(lodec_format_t format)
 {
     return (LODEC_FORMAT_DLNS8 == format) || (LODEC_FORMAT_ADLNS8 == format) ||
+           (LODEC_FORMAT_ADLNS5_B32 == format) || (LODEC_FORMAT_ADLNS6_B32 == format) ||
+           (LODEC_FORMAT_ADLNS8_B32 == format) || (LODEC_FORMAT_ADLNS6_B16 == format) ||
            (LODEC_FORMAT_DLNSF8 == format);
 }
+
+#if LODEC_ENABLE_ADLNS_SCALED || defined(DOXYGEN)
+/**
+ * Return the block layout of a scaled ADLNS format.
+ *
+ * @param format Packed LNS format.
+ * @return Block layout, with zeros for any other format.
+ */
+static adlns_layout_t adlns_scaled_layout(lodec_format_t format)
+{
+    switch (format)
+    {
+        case LODEC_FORMAT_ADLNS5_B32:
+            return (adlns_layout_t){.bits = 5u, .samples = 32u};
+
+        case LODEC_FORMAT_ADLNS6_B16:
+            return (adlns_layout_t){.bits = 6u, .samples = 16u};
+
+        case LODEC_FORMAT_ADLNS6_B32:
+            return (adlns_layout_t){.bits = 6u, .samples = 32u};
+
+        case LODEC_FORMAT_ADLNS8_B32:
+            return (adlns_layout_t){.bits = 8u, .samples = 32u};
+
+        default:
+            return (adlns_layout_t){0};
+    }
+}
+#endif
 
 bool lodec_format_available(lodec_format_t format)
 {
@@ -272,6 +318,12 @@ bool lodec_format_available(lodec_format_t format)
 
         case LODEC_FORMAT_ADLNS8:
             return 0 != LODEC_ENABLE_ADLNS8;
+
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
+            return 0 != LODEC_ENABLE_ADLNS_SCALED;
 
         case LODEC_FORMAT_LNS16:
             return 0 != LODEC_ENABLE_LNS16;
@@ -307,9 +359,34 @@ unsigned lodec_format_bytes(lodec_format_t format)
         case LODEC_FORMAT_ADLNS8:
             /* Variable-length codes. */
             return 0u;
+
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
+            /* Whole blocks only. */
+            return 0u;
     }
 
     return 0u;
+}
+
+unsigned lodec_format_block_samples(lodec_format_t format)
+{
+    if (false == lodec_format_available(format))
+    {
+        return 0u;
+    }
+
+#if LODEC_ENABLE_ADLNS_SCALED
+    const adlns_layout_t layout = adlns_scaled_layout(format);
+    if (0u != layout.samples)
+    {
+        return layout.samples;
+    }
+#endif
+
+    return 1u;
 }
 
 len_t lodec_enc_bound(lodec_format_t format, len_t len)
@@ -318,6 +395,18 @@ len_t lodec_enc_bound(lodec_format_t format, len_t len)
     {
         return -1;
     }
+
+#if LODEC_ENABLE_ADLNS_SCALED
+    const adlns_layout_t layout = adlns_scaled_layout(format);
+    if (0u != layout.bits)
+    {
+        const uint64_t size =
+            ((uint64_t)len / layout.samples) * (uint64_t)adlns_scaled_block_bytes(layout);
+        return ((0u != ((size_t)len % layout.samples)) || ((uint64_t)INT32_MAX < size))
+                   ? -1
+                   : (len_t)size;
+    }
+#endif
 
     /* ADLNS8 codes take at most 12 bits. */
     const uint64_t bytes = (LODEC_FORMAT_ADLNS8 == format)
@@ -342,6 +431,38 @@ static void print_adlns8(const work_t *arr, const uint8_t *buf, len_t buflen, bo
 
     for (len_t i = 0; adlns8_read(buf, (size_t)buflen * 2u, &position, &code); ++i)
     {
+        if (decoding)
+        {
+            print_decoded(code, arr[i]);
+        }
+        else
+        {
+            print_encoded(arr[i], code);
+        }
+    }
+}
+#endif
+
+#if LODEC_ENABLE_ADLNS_SCALED || defined(DOXYGEN)
+/**
+ * Print every conversion of scaled ADLNS blocks.
+ *
+ * @param arr PCM samples.
+ * @param buf Source blocks.
+ * @param len Number of samples.
+ * @param channels Number of interleaved channels.
+ * @param layout Block layout.
+ * @param decoding Whether to print decoder instead of encoder conversions.
+ */
+static void print_adlns_scaled(const work_t *arr, const uint8_t *buf, len_t len, unsigned channels,
+                               adlns_layout_t layout, bool decoding)
+{
+    for (size_t i = 0u; i < (size_t)len; ++i)
+    {
+        const size_t frame = i / channels;
+        const size_t block = ((frame / layout.samples) * channels) + (i % channels);
+        const uint32_t code = adlns_scaled_read(&buf[block * adlns_scaled_block_bytes(layout)],
+                                                (unsigned)(frame % layout.samples), layout.bits);
         if (decoding)
         {
             print_decoded(code, arr[i]);
@@ -437,6 +558,35 @@ len_t lodec_enc(lodec_format_t format, unsigned channels, const work_t *restrict
                 return -1;
 #endif
 
+            case LODEC_FORMAT_ADLNS5_B32:
+            case LODEC_FORMAT_ADLNS6_B16:
+            case LODEC_FORMAT_ADLNS6_B32:
+            case LODEC_FORMAT_ADLNS8_B32:
+#if LODEC_ENABLE_ADLNS_SCALED
+            {
+                const adlns_layout_t layout = adlns_scaled_layout(format);
+                const size_t frames = (size_t)len / channels;
+                if (0u != (frames % layout.samples))
+                {
+                    return -1;
+                }
+
+                if (false ==
+                    adlns_scaled_encode(arr, buf, frames / layout.samples, channels, layout))
+                {
+                    return -1;
+                }
+
+                if (verbose)
+                {
+                    print_adlns_scaled(arr, buf, len, channels, layout, false);
+                }
+                return required;
+            }
+#else
+                return -1;
+#endif
+
             case LODEC_FORMAT_LNS16:
 #if LODEC_ENABLE_LNS16
                 lns16_encode(arr, buf, len);
@@ -496,6 +646,55 @@ static len_t decode_adlns8(unsigned channels, work_t *restrict arr, len_t arrlen
 }
 #endif
 
+#if LODEC_ENABLE_ADLNS_SCALED || defined(DOXYGEN)
+/**
+ * Decode scaled ADLNS blocks after checking the lodec_dec() arguments.
+ *
+ * @param layout Block layout.
+ * @param channels Channel count used for encoding.
+ * @param arr Destination PCM sample array.
+ * @param arrlen Capacity of @p arr in samples.
+ * @param buf Source blocks.
+ * @param buflen Number of bytes in @p buf.
+ * @param verbose Whether to print each sample conversion.
+ * @return Number of decoded samples, or -1 on failure.
+ */
+static len_t decode_adlns_scaled(adlns_layout_t layout, unsigned channels, work_t *restrict arr,
+                                 len_t arrlen, const uint8_t *restrict buf, len_t buflen,
+                                 bool verbose)
+{
+    if ((0u == channels) || (0 > arrlen) || (0 > buflen))
+    {
+        return -1;
+    }
+
+    const size_t frame_bytes = adlns_scaled_block_bytes(layout) * channels;
+    const size_t blocks = (size_t)buflen / frame_bytes;
+    const size_t len = blocks * channels * layout.samples;
+    if ((0u != ((size_t)buflen % frame_bytes)) || ((size_t)arrlen < len))
+    {
+        return -1;
+    }
+
+    if ((0u < len) && ((NULL == arr) || (NULL == buf)))
+    {
+        return -1;
+    }
+
+    if (false == adlns_scaled_decode(arr, buf, blocks, channels, layout))
+    {
+        return -1;
+    }
+
+    if (verbose)
+    {
+        print_adlns_scaled(arr, buf, (len_t)len, channels, layout, true);
+    }
+
+    return (len_t)len;
+}
+#endif
+
 len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, len_t arrlen,
                 const uint8_t *restrict buf, len_t buflen, bool verbose)
 {
@@ -503,6 +702,14 @@ len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, 
     if (LODEC_FORMAT_ADLNS8 == format)
     {
         return decode_adlns8(channels, arr, arrlen, buf, buflen, verbose);
+    }
+#endif
+
+#if LODEC_ENABLE_ADLNS_SCALED
+    const adlns_layout_t layout = adlns_scaled_layout(format);
+    if (0u != layout.bits)
+    {
+        return decode_adlns_scaled(layout, channels, arr, arrlen, buf, buflen, verbose);
     }
 #endif
 
@@ -578,6 +785,10 @@ len_t lodec_dec(lodec_format_t format, unsigned channels, work_t *restrict arr, 
 #endif
 
             case LODEC_FORMAT_ADLNS8:
+            case LODEC_FORMAT_ADLNS5_B32:
+            case LODEC_FORMAT_ADLNS6_B16:
+            case LODEC_FORMAT_ADLNS6_B32:
+            case LODEC_FORMAT_ADLNS8_B32:
                 /* Handled above. */
                 return -1;
 
@@ -644,6 +855,12 @@ bool lodec_init(lodec_format_t format)
 
         case LODEC_FORMAT_ADLNS8:
             return 0 != LODEC_ENABLE_ADLNS8;
+
+        case LODEC_FORMAT_ADLNS5_B32:
+        case LODEC_FORMAT_ADLNS6_B16:
+        case LODEC_FORMAT_ADLNS6_B32:
+        case LODEC_FORMAT_ADLNS8_B32:
+            return 0 != LODEC_ENABLE_ADLNS_SCALED;
 
         case LODEC_FORMAT_LNS16:
             return 0 != LODEC_ENABLE_LNS16;
